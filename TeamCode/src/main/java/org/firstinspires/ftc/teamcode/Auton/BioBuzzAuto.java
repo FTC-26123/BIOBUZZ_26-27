@@ -57,7 +57,7 @@ public class BioBuzzAuto extends OpMode {
     private static boolean upSide = AutoConfig.DEFAULT_UP_SIDE;
     private static int plan = AutoConfig.DEFAULT_PLAN;
 
-    private enum State { APPROACH, WAIT_FOR_TIP, SHOOT, TO_FLOWER, ARM_DOWN, PUSH_IN, COLLECT, BACK_OUT, LATE_BALLS, PARK, DONE }
+    private enum State { APPROACH, WAIT_FOR_TIP, SHOOT, TO_FLOWER, ARM_DOWN, PUSH_IN, COLLECT, BACK_OUT, LATE_BALLS, FLOWER_EXIT, ARM_UP, PARK, DONE }
 
     private final ElapsedTime timer = new ElapsedTime();
     private final Intake intake = new Intake();
@@ -75,6 +75,9 @@ public class BioBuzzAuto extends OpMode {
     private boolean mechanismsReady = false;
 
     private State state = State.DONE;
+    private Pose exitFrom, raiseHold;
+    private boolean raiseRetried;
+    private String parkWhy = "";
     private String result = "Ready", note = "";
     private double stateStarted = 0;
 
@@ -181,6 +184,9 @@ public class BioBuzzAuto extends OpMode {
 
     @Override
     public void loop() {
+        // The flower ramp is a continuous servo: update() is what drives it and stops it at touchUp / touchDown.
+        // It MUST run every loop (also after the program is done), or the ramp never moves.
+        arm.update();
         if (!started || state == State.DONE) { report(); return; }
         double now = timer.seconds();
         if (now >= AutoConfig.HARD_STOP_SEC) { finish("End of autonomous"); return; }
@@ -197,8 +203,9 @@ public class BioBuzzAuto extends OpMode {
         }
 
         // THE PARKING RULE: whatever is going on, leave in time to be parked by PARK_BY_SEC.
-        if (state != State.PARK && now >= AutoConfig.PARK_BY_SEC - AutoConfig.PARK_MARGIN_SEC
-                - SideRoute.seconds(parkPlan(p))) {
+        boolean leaving = state == State.PARK || state == State.FLOWER_EXIT || state == State.ARM_UP;
+        if (!leaving && now >= AutoConfig.PARK_BY_SEC - AutoConfig.PARK_MARGIN_SEC
+                - SideRoute.seconds(parkPlan(p)) - (arm.isOut() ? AutoConfig.FLOWER_ARM_UP_SEC + exitSeconds() : 0)) {
             beginPark(p, "Out of time: going to park");
         }
 
@@ -212,6 +219,8 @@ public class BioBuzzAuto extends OpMode {
             case COLLECT:      shooter.update(); flowerCollect(now); break;
             case BACK_OUT:     shooter.update(); flowerBackOut(now, p); break;
             case LATE_BALLS:   shooter.update(); if (now - stateStarted >= AutoConfig.FLOWER_INTAKE_EXTRA_SEC) beginPark(p, "Flower done: parking"); break;
+            case FLOWER_EXIT:  shooter.update(); flowerExit(now); break;
+            case ARM_UP:       shooter.update(); armUpWait(now, p); break;
             case PARK:         shooter.update(); if (driveDone(now, p)) finish("Parked"); break;
             default: break;
         }
@@ -237,22 +246,28 @@ public class BioBuzzAuto extends OpMode {
         if (!driveDone(now, p)) return;
         if (AutoConfig.FLOWER_ARM_DOWN_BEFORE_DRIVE_IN) {
             arm.down();
-            enter(State.ARM_DOWN, "Lowering the flower arm");
+            intake.start();   // intake running before the ramp reaches the flower
+            enter(State.ARM_DOWN, "Lowering the flower ramp (intake on)");
         } else {
             beginPushIn();
         }
     }
 
     private void beginPushIn() {
-        if (AutoConfig.FLOWER_INTAKE_WHILE_DRIVING_IN) intake.start();
+        intake.start();   // always on while the ramp is down at the flower
         enter(State.PUSH_IN, "Driving into the flower");
     }
 
-    /** Waiting for the arm to finish swinging down (at the stand-off point, or against the flower). */
+    /** Waiting for touchDown (ramp fully down). Not down in time / arm fault = skip the flower and park safely. */
     private void flowerArmDown(double now) {
-        if (now - stateStarted < AutoConfig.FLOWER_ARM_DOWN_SEC) return;
-        if (AutoConfig.FLOWER_ARM_DOWN_BEFORE_DRIVE_IN) beginPushIn();
-        else beginCollect();
+        if (arm.isAtDown()) {
+            if (AutoConfig.FLOWER_ARM_DOWN_BEFORE_DRIVE_IN) beginPushIn();
+            else beginCollect();
+            return;
+        }
+        if (arm.isFaulted() || now - stateStarted > AutoConfig.FLOWER_ARM_DOWN_SEC) {
+            beginPark(follower.pose(), "Ramp did not reach touchDown (" + arm.getStatus() + "): skipping the flower");
+        }
     }
 
     private void flowerPushIn(double now) {
@@ -261,7 +276,8 @@ public class BioBuzzAuto extends OpMode {
             beginCollect();
         } else {
             arm.down();
-            enter(State.ARM_DOWN, "Lowering the flower arm at the flower");
+            intake.start();
+            enter(State.ARM_DOWN, "Lowering the flower ramp at the flower (intake on)");
         }
     }
 
@@ -276,8 +292,20 @@ public class BioBuzzAuto extends OpMode {
         enter(State.BACK_OUT, "Backing out of the flower");
     }
 
+    /**
+     * Where the ramp is raised: straight back from the flower, FLOWER_RAISE_BACKOFF_IN further than the stand-off
+     * point, so the ramp swinging up cannot catch the flower bed.
+     */
+    private Pose raisePoint() {
+        double dx = route.flowerStandoff.x() - route.flower.x(), dy = route.flowerStandoff.y() - route.flower.y();
+        double len = Math.hypot(dx, dy), extra = Math.max(0, AutoConfig.FLOWER_RAISE_BACKOFF_IN);
+        if (len < 1e-6) return route.flowerStandoff;
+        return new Pose(route.flowerStandoff.x() + dx / len * extra, route.flowerStandoff.y() + dy / len * extra,
+                route.flowerStandoff.heading());
+    }
+
     private void flowerBackOut(double now, Pose p) {
-        if (!slide(now, route.flower, route.flowerStandoff)) return;
+        if (!slide(now, route.flower, raisePoint())) return;
         if (AutoConfig.FLOWER_INTAKE_EXTRA_SEC > 0) {
             intake.start();
             enter(State.LATE_BALLS, "Intake running for late balls");
@@ -467,7 +495,8 @@ public class BioBuzzAuto extends OpMode {
     private double flowerSeconds(List<AutoPaths.Leg> toFlower) {
         double slide = Math.hypot(route.flower.x() - route.flowerStandoff.x(),
                 route.flower.y() - route.flowerStandoff.y()) * .0254 / AutoConfig.FLOWER_PUSH_M_PER_S;
-        return SideRoute.seconds(toFlower) + AutoConfig.FLOWER_ARM_DOWN_SEC + 2 * slide + AutoConfig.FLOWER_COLLECT_SEC
+        return SideRoute.seconds(toFlower) + AutoConfig.FLOWER_ARM_DOWN_SEC + slide + exitSeconds()
+                + AutoConfig.FLOWER_ARM_UP_SEC + AutoConfig.FLOWER_COLLECT_SEC
                 + Math.max(0, AutoConfig.FLOWER_INTAKE_EXTRA_SEC)
                 + SideRoute.seconds(route.parkLegs(route.flowerStandoff)) + AutoConfig.PARK_MARGIN_SEC;
     }
@@ -479,14 +508,57 @@ public class BioBuzzAuto extends OpMode {
         return atFlower ? route.parkFromFlowerLegs(p) : route.parkLegs(p);
     }
 
+    /**
+     * Leave for parking. If the ramp is out, NEVER drive with it out and never raise it next to the flower: first slide
+     * straight back to the raise point (ramp still down), then raise it and wait for touchUp, then drive to park.
+     */
     private void beginPark(Pose p, String why) {
-        List<AutoPaths.Leg> plan = parkPlan(p);
         shooter.setFeedPermit(true);
         shooter.stop();
         intake.stop();
-        arm.up();
-        drive(plan);
+        parkWhy = why;
+        if (arm.isOut()) {
+            boolean nearFlower = state == State.PUSH_IN || state == State.COLLECT || state == State.BACK_OUT
+                    || state == State.LATE_BALLS || (state == State.ARM_DOWN && !AutoConfig.FLOWER_ARM_DOWN_BEFORE_DRIVE_IN);
+            if (nearFlower) {
+                exitFrom = p;
+                enter(State.FLOWER_EXIT, why + ": backing away from the flower before raising the ramp");
+            } else {
+                startRaise(p);
+            }
+            return;
+        }
+        drive(route.parkLegs(p));
         enter(State.PARK, why);
+    }
+
+    /** FLOWER_EXIT: straight back to the raise point, ramp still down, then raise it. */
+    private void flowerExit(double now) {
+        if (!slide(now, exitFrom, raisePoint())) return;
+        startRaise(follower.pose());
+    }
+
+    private void startRaise(Pose p) {
+        arm.up();
+        raiseHold = p;
+        raiseRetried = false;
+        enter(State.ARM_UP, parkWhy + ": raising the ramp before driving");
+    }
+
+    /** ARM_UP: stand still until touchUp; one retry; then park anyway (it must park) with a warning. */
+    private void armUpWait(double now, Pose p) {
+        follower.hold(raiseHold);
+        if (arm.isUp()) { drive(route.parkLegs(p)); enter(State.PARK, parkWhy); return; }
+        if (!arm.isFaulted() && now - stateStarted <= AutoConfig.FLOWER_ARM_UP_SEC) return;
+        if (!raiseRetried) { raiseRetried = true; arm.up(); stateStarted = now; note = "ramp not up: trying again"; return; }
+        drive(route.parkLegs(p));
+        enter(State.PARK, parkWhy + " - WARNING: ramp NOT confirmed up");
+    }
+
+    /** Seconds to slide from the flower back to the raise point. */
+    private double exitSeconds() {
+        Pose r = raisePoint();
+        return Math.hypot(route.flower.x() - r.x(), route.flower.y() - r.y()) * .0254 / AutoConfig.FLOWER_PUSH_M_PER_S;
     }
 
     // =====================================================================
@@ -559,8 +631,9 @@ public class BioBuzzAuto extends OpMode {
 
     private void finish(String why) {
         result = why + String.format(java.util.Locale.US, " at %.1f s", timer.seconds());
+        boolean inBed = state == State.PUSH_IN || state == State.COLLECT || state == State.BACK_OUT || state == State.FLOWER_EXIT;
         state = State.DONE;
-        arm.up();
+        if (!inBed) arm.up();   // in the flower bed the ramp stays down: raising it there could hit the flower
         stop();
         report();
     }
@@ -581,7 +654,7 @@ public class BioBuzzAuto extends OpMode {
     @Override
     public void stop() {
         if (follower != null) { follower.stop(); follower.drivetrain.stop(); }
-        if (mechanismsReady) { shooter.stop(); intake.stop(); }
+        if (mechanismsReady) { shooter.stop(); intake.stop(); arm.stop(); }
         if (cameraReady) limelight.stop();
     }
 }

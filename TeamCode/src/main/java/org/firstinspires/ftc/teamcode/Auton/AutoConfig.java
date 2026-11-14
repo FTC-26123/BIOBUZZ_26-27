@@ -213,6 +213,11 @@ public final class AutoConfig {
      */
     public static double FLOWER_ARM_DOWN_SEC = 5.5;
     public static double FLOWER_ARM_UP_SEC = 5.5;
+    /**
+     * The ramp is raised only after backing this many inches FURTHER than the stand-off point, so it cannot catch the
+     * flower bed on its way up.
+     */
+    public static double FLOWER_RAISE_BACKOFF_IN = 6.0;
     /** Speed of the push into the flower bed and of the retreat (metres per second). */
     public static double FLOWER_PUSH_M_PER_S = 0.25;
     /** FILL IN (measure): how long to sit at the flower with the intake running while the balls come out. */

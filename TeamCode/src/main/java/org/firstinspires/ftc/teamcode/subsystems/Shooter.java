@@ -66,15 +66,15 @@ public class Shooter {
      * which expects to see the drop before the gate closes; BioBuzzAuto uses getShotCount() instead.)
      */
     public static double PAUSE_BELOW_TARGET = 100;
-    public static double RESUME_BELOW_TARGET = 40;  // gate may reopen when speed >= target - this ...
-    public static double RESUME_ABOVE_TARGET = 80;  // ... and speed <= target + this (no over-speed shots)
+    public static double RESUME_BELOW_TARGET = 20;  // gate may reopen when speed >= target - this ...
+    public static double RESUME_ABOVE_TARGET = 30;  // ... and speed <= target + this (no over-speed shots)
     public static double PAUSE_ABOVE_TARGET = 150;  // gate closes when speed > target + this (target lowered)
     private static final double MIN_PAUSE_SEC = 0.05;      // minimum time feeding stays paused
     /**
      * Extra wait between balls: after a ball goes through, the feed reopens only once the flywheel has been back
      * at speed for this long (seconds). 0 = reopen the moment the speed is back. Robot Settings > Shooter gate.
      */
-    public static double BETWEEN_BALLS_SEC = 0.1;
+    public static double BETWEEN_BALLS_SEC = 0.25;
     private final ElapsedTime inWindowTimer = new ElapsedTime();
     private boolean wasInWindow = false, afterShot = false;
     /**

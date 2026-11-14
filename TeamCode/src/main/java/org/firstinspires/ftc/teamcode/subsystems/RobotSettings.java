@@ -387,6 +387,8 @@ public final class RobotSettings {
                 () -> AutoConfig.FLOWER_ARM_DOWN_SEC, v -> AutoConfig.FLOWER_ARM_DOWN_SEC = v);
         num(g, "Arm up s", 0.1, 0.3, 10, "Longest wait for touchUp before driving away (Flower Arm Test sets it)",
                 () -> AutoConfig.FLOWER_ARM_UP_SEC, v -> AutoConfig.FLOWER_ARM_UP_SEC = v);
+        num(g, "Back off before raise in", 1, 0, 24, "Extra distance past the stand-off point before the ramp goes up",
+                () -> AutoConfig.FLOWER_RAISE_BACKOFF_IN, v -> AutoConfig.FLOWER_RAISE_BACKOFF_IN = v);
         num(g, "Push m per s", 0.05, 0.05, 2, "Speed into the flower and back out. Lower if it bounces",
                 () -> AutoConfig.FLOWER_PUSH_M_PER_S, v -> AutoConfig.FLOWER_PUSH_M_PER_S = v);
         num(g, "Collect s", 0.25, 0, 10, "Time at the flower with the intake running",

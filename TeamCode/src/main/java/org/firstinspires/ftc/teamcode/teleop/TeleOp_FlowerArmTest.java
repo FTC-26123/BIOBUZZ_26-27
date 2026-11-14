@@ -16,7 +16,7 @@ import java.util.Locale;
  * <pre>
  * Gamepad 1
  *   Left stick up/down (hold)  jog the arm slowly. It still stops at a pressed switch.
- *   Y = drive UP to touchUp    A = drive DOWN to touchDown    B = stop
+ *   A = toggle: drive DOWN to touchDown / UP to touchUp    B = stop
  *   X = cycle test: down, up, down, up ... timing every move (X again to stop)
  *   Dpad Up/Down     Up power   +/- 0.05
  *   Dpad Right/Left  Down power +/- 0.05
@@ -54,8 +54,10 @@ public class TeleOp_FlowerArmTest extends OpMode {
     @Override
     public void loop() {
         // ---- buttons ----
-        if (gamepad1.yWasPressed()) { cycling = false; arm.up(); }
-        if (gamepad1.aWasPressed()) { cycling = false; arm.down(); }
+        if (gamepad1.aWasPressed()) {   // A toggles: up -> down, down -> up
+            cycling = false;
+            if (arm.isAtDown() || arm.getState() == FlowerArm.State.MOVING_DOWN) arm.up(); else arm.down();
+        }
         if (gamepad1.bWasPressed()) { cycling = false; arm.stop(); }
         if (gamepad1.xWasPressed()) {
             cycling = !cycling;
@@ -71,7 +73,7 @@ public class TeleOp_FlowerArmTest extends OpMode {
             arm.stop();
             cycling = false;
             FlowerArm.DIRECTION = -FlowerArm.DIRECTION;
-            message = "Direction flipped to " + (int) FlowerArm.DIRECTION + ". Press Y: the arm must go UP.";
+            message = "Direction flipped to " + (int) FlowerArm.DIRECTION + ". Press A: the arm must toggle the right way.";
         }
         if (gamepad1.startWasPressed()) save();
 
@@ -112,7 +114,7 @@ public class TeleOp_FlowerArmTest extends OpMode {
         telemetry.addLine("=== FLOWER ARM TEST ===");
         telemetry.addData("Arm", arm.getStatus());
         telemetry.addData("Switches", arm.switchText());
-        telemetry.addLine("Y up  A down  B stop  X cycle test  stick = jog  Back = flip direction  Start = SAVE");
+        telemetry.addLine("A up/down  B stop  X cycle test  stick = jog  Back = flip direction  Start = SAVE");
         telemetry.addData("Up power / Down power", "%.2f / %.2f  (Dpad Up-Down / Right-Left, max %.2f)", FlowerArm.UP_POWER,
                 FlowerArm.DOWN_POWER, FlowerArm.MAX_SAFE_POWER);
         telemetry.addData("Direction", "%+d", (int) FlowerArm.DIRECTION);
