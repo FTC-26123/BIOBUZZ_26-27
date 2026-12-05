@@ -11,7 +11,7 @@ import org.firstinspires.ftc.teamcode.subsystems.Limelight;
 import org.firstinspires.ftc.teamcode.subsystems.MecanumDrive;
 import org.firstinspires.ftc.teamcode.subsystems.RobotSettings;
 import org.firstinspires.ftc.teamcode.subsystems.ShotConfig;
-import org.firstinspires.ftc.teamcode.subsystems.ShotModel;
+import org.firstinspires.ftc.teamcode.subsystems.ShotCalibration;
 import org.firstinspires.ftc.teamcode.subsystems.Shooter;
 import org.firstinspires.ftc.teamcode.subsystems.TargetTracker;
 
@@ -114,7 +114,7 @@ public class TeleOp_ShotTableBuilder extends OpMode {
         if (gamepad2.rightStickButtonWasPressed()) {
             if (!haveDistance || !t.isCellUp()) {
                 message = "Cannot scale: aim at an UP cell first (hold G1 LT)";
-            } else if (ShotModel.scaleTo(speedNow, distance, height)) {
+            } else if (ShotCalibration.scaleTo(speedNow, distance, height)) {
                 message = RobotSettings.save() ? String.format(Locale.US, "Model scaled to %.0f here (saved)", speedNow)
                         : RobotSettings.problem();
             } else {
@@ -163,7 +163,7 @@ public class TeleOp_ShotTableBuilder extends OpMode {
                 ? String.format(Locale.US, "Dist %.0f in (tags %.0f)  aim height %.1f in", distance,
                 t.getClusterDistanceInches(), height)
                 : "Dist: unknown");
-        double model = haveDistance ? ShotModel.modelSpeed(distance, height) : Double.NaN;
+        double model = haveDistance ? ShotCalibration.modelSpeed(distance, height) : Double.NaN;
         double fin = haveDistance ? autoShot.autoSpeed() : Double.NaN;
         telemetry.addLine(String.format(Locale.US, "Speed now %.0f  model %s  final %s", speedNow, fmt(model), fmt(fin)));
         telemetry.addLine(String.format(Locale.US, "Height in opening %.2f (G2 RS up/dn)  scale %.2f (G2 RS click)",

@@ -12,7 +12,7 @@ import org.firstinspires.ftc.teamcode.subsystems.MecanumDrive;
 import org.firstinspires.ftc.teamcode.subsystems.RobotSettings;
 import org.firstinspires.ftc.teamcode.subsystems.SettingsMenu;
 import org.firstinspires.ftc.teamcode.subsystems.ShotConfig;
-import org.firstinspires.ftc.teamcode.subsystems.ShotModel;
+import org.firstinspires.ftc.teamcode.subsystems.ShotCalibration;
 import org.firstinspires.ftc.teamcode.subsystems.Shooter;
 import org.firstinspires.ftc.teamcode.subsystems.TargetTracker;
 import org.firstinspires.ftc.teamcode.subsystems.TeleOpPositionHold;
@@ -159,7 +159,7 @@ public class TeleOp_TuneEverything extends OpMode {
 
         if (gamepad2.rightStickButtonWasPressed()) {
             if (!have || !t.isCellUp()) message = "Cannot scale: aim at an UP cell first (hold G1 LT)";
-            else if (ShotModel.scaleTo(speedNow, distance, height)) {
+            else if (ShotCalibration.scaleTo(speedNow, distance, height)) {
                 message = saved(String.format(Locale.US, "Model scaled to %.0f here", speedNow));
             } else message = "Model has no answer here: check launch angle / exit height";
         }
