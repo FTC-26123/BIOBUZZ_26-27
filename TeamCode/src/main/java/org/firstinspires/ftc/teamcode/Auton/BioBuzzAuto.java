@@ -15,7 +15,7 @@ import org.firstinspires.ftc.teamcode.subsystems.Intake;
 import org.firstinspires.ftc.teamcode.subsystems.Limelight;
 import org.firstinspires.ftc.teamcode.subsystems.Shooter;
 import org.firstinspires.ftc.teamcode.subsystems.ShotConfig;
-import org.firstinspires.ftc.teamcode.subsystems.ShotTable;
+import org.firstinspires.ftc.teamcode.subsystems.ShotCalibration;
 import org.firstinspires.ftc.teamcode.subsystems.TargetTracker;
 
 import java.util.Collections;
@@ -65,7 +65,7 @@ public class BioBuzzAuto extends OpMode {
     private final FlowerArm arm = new FlowerArm();
     private final Limelight limelight = new Limelight();
     private final TargetTracker tracker = new TargetTracker();
-    private final ShotTable table = new ShotTable(ShotConfig.SHOT_TABLE);
+    private final ShotCalibration table = new ShotCalibration(ShotConfig.SHOT_TABLE);
 
     private Follower follower;
     private GoBildaPinpointDriver pinpoint;
@@ -385,7 +385,7 @@ public class BioBuzzAuto extends OpMode {
                 note = String.format(java.util.Locale.US, "camera aim error %+.1f deg", error);
                 if (table.isReady() && tracker.hasDistance()) {
                     double step = Math.max(1, ShotConfig.AUTO_SPEED_STEP);
-                    double speed = Math.round(table.speedFor(tracker.getDistanceInches()) / step) * step;
+                    double speed = Math.round(table.measuredSpeedFor(tracker.getDistanceInches()) / step) * step;
                     if (Math.abs(speed - shooter.getAutoBaseSpeed()) >= step) shooter.setAutoTarget(speed);
                 }
             }
