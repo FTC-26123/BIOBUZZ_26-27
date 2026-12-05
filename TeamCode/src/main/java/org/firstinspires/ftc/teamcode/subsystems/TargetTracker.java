@@ -6,8 +6,6 @@ import com.qualcomm.hardware.limelightvision.LLResultTypes;
 import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.Pose3D;
 import org.firstinspires.ftc.robotcore.external.navigation.Position;
-import org.firstinspires.ftc.teamcode.Auton.AutoConfig;
-import org.firstinspires.ftc.teamcode.Auton.cycles.LimelightMount;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -44,6 +42,7 @@ public final class TargetTracker {
 
     private boolean visible = false, cellUp = false;
     private double aimErrorDeg = 0;
+    private double aimForwardInches = Double.NaN, aimRightInches = Double.NaN;
     private double distanceInches = Double.NaN, aimHeightInches = Double.NaN, clusterDistanceInches = Double.NaN;
     private double cameraTxDeg = Double.NaN, cameraTyDeg = Double.NaN;
     private double lastSeenSec = Double.NEGATIVE_INFINITY;
@@ -63,16 +62,22 @@ public final class TargetTracker {
      * Call once per loop.
      *
      * @param frame  latest Limelight result (may be null)
-     * @param blue   true = blue alliance tags (38-45), false = red (30-37). Other tags are thrown away first.
+     * @param blue   true = blue alliance, false = red. Other tags are thrown away first.
      * @param nowSec any running clock in seconds
      */
     public void update(LLResult frame, boolean blue, double nowSec) {
+        update(frame, blue, nowSec, LimelightMount.FORWARD_METERS, LimelightMount.RIGHT_METERS);
+    }
+
+    /** Camera offsets from the tracking origin in its forward/right frame, in meters. */
+    public void update(LLResult frame, boolean blue, double nowSec, double lensForward, double lensRight) {
         visible = false;
         tagCount = 0;
         tagIds = new int[0];
         tagForwardMeters = new double[0];
         tagRightMeters = new double[0];
         cameraTxDeg = cameraTyDeg = Double.NaN;
+        aimForwardInches = aimRightInches = Double.NaN;
 
         List<LLResultTypes.FiducialResult> raw = null;
         if (frame != null && frame.isValid() && frame.getStaleness() <= ShotConfig.MAX_FRAME_AGE_MS
@@ -88,7 +93,7 @@ public final class TargetTracker {
             for (LLResultTypes.FiducialResult r : raw) {
                 int index = r.getFiducialId() - first;
                 if (index < 0 || index >= cells * per) continue;
-                double[] pos = robotFrameInches(r.getTargetPoseCameraSpace());
+                double[] pos = robotFrameInches(r.getTargetPoseCameraSpace(), lensForward, lensRight);
                 if (pos == null) continue;
                 Tag t = new Tag();
                 t.id = r.getFiducialId();
@@ -110,7 +115,7 @@ public final class TargetTracker {
             for (Tag t : tags) { height += t.pos[2]; tx += t.txDeg; }
             height /= tags.size();
             tx = Math.abs(tx / tags.size());
-            boolean up = height >= AutoConfig.BASKET_UP_TAG_HEIGHT_IN;
+            boolean up = height >= LimelightMount.BASKET_UP_TAG_HEIGHT_IN;
             if (best < 0 || (up && !bestUp) || (up == bestUp && tx < bestTx)) {
                 best = c;
                 bestUp = up;
@@ -125,7 +130,7 @@ public final class TargetTracker {
             tagCount = tags.size();
             if (basketFirstTag != first + best * per) historyCount = historyNext = 0;   // switched CELL
             basketFirstTag = first + best * per;
-            solve(tags);
+            solve(tags, lensForward, lensRight);
             lastSeenSec = nowSec;
 
             tagIds = new int[tags.size()];
@@ -144,7 +149,7 @@ public final class TargetTracker {
     }
 
     /** Cluster centre and aim point from the visible tags of one CELL. */
-    private void solve(List<Tag> tags) {
+    private void solve(List<Tag> tags, double lensForward, double lensRight) {
         int n = tags.size();
         double[] mean = new double[3];
         double meanOffset = 0;
@@ -152,7 +157,7 @@ public final class TargetTracker {
             for (int k = 0; k < 3; k++) mean[k] += t.pos[k] / n;
             meanOffset += t.offset / n;
         }
-        double[] cam = {LimelightMount.FORWARD_METERS / 0.0254, LimelightMount.RIGHT_METERS / 0.0254,
+        double[] cam = {lensForward / 0.0254, lensRight / 0.0254,
                 LimelightMount.HEIGHT_METERS / 0.0254};
 
         // 3) The sticker's left-right direction (always level). Default: square to our line of sight, which is
@@ -201,6 +206,8 @@ public final class TargetTracker {
         }
 
         // 6) Turn angle from the robot centre, distance, height, and the camera's own tx/ty to the aim point.
+        aimForwardInches = aim[0];
+        aimRightInches = aim[1];
         aimErrorDeg = Math.toDegrees(Math.atan2(aim[1], aim[0]));
         aimHeightInches = aim[2];
         history[historyNext] = Math.hypot(aim[0], aim[1]);
@@ -221,7 +228,7 @@ public final class TargetTracker {
      * One tag's position in the robot frame, inches {forward, right, up from the floor}. The camera looks up by
      * the mount pitch: forward = z*cos(pitch) + y*sin(pitch), up = z*sin(pitch) - y*cos(pitch).
      */
-    private static double[] robotFrameInches(Pose3D tagInCamera) {
+    private static double[] robotFrameInches(Pose3D tagInCamera, double lensForward, double lensRight) {
         if (tagInCamera == null) return null;
         Position p = tagInCamera.getPosition();
         if (p == null) return null;
@@ -230,7 +237,7 @@ public final class TargetTracker {
         double pitch = Math.toRadians(LimelightMount.PITCH_DEGREES);
         double forward = p.z * Math.cos(pitch) + p.y * Math.sin(pitch);
         if (forward <= 0.1) return null;
-        double ahead = forward + LimelightMount.FORWARD_METERS, right = p.x + LimelightMount.RIGHT_METERS;
+        double ahead = forward + lensForward, right = p.x + lensRight;
         if (Math.hypot(ahead, right) > 5) return null;
         double up = LimelightMount.HEIGHT_METERS + p.z * Math.sin(pitch) - p.y * Math.cos(pitch);
         return new double[] {ahead / 0.0254, right / 0.0254, up / 0.0254};
@@ -241,6 +248,10 @@ public final class TargetTracker {
         Arrays.sort(sorted);
         return sorted[historyCount / 2];
     }
+
+    public double getAimForwardInches() { return aimForwardInches; }
+
+    public double getAimRightInches() { return aimRightInches; }
 
     /** @return true if one of our CELLs' tags is in the current frame. */
     public boolean isVisible() { return visible; }

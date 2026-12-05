@@ -32,7 +32,7 @@ public class AutoShot {
     private Shooter shooter;
     private ElapsedTime clock;
     private final TargetTracker tracker = new TargetTracker();
-    private ShotTable table = new ShotTable(ShotConfig.SHOT_TABLE);
+    private ShotCalibration table = new ShotCalibration(ShotConfig.SHOT_TABLE);
 
     private boolean cameraReady = false;
     private boolean blue = ShotConfig.DEFAULT_ALLIANCE_BLUE;
@@ -109,7 +109,7 @@ public class AutoShot {
     }
 
     /** Re-reads ShotConfig.SHOT_TABLE (after the Shot Table Builder changed it). */
-    public void reloadTable() { table = new ShotTable(ShotConfig.SHOT_TABLE); }
+    public void reloadTable() { table = new ShotCalibration(ShotConfig.SHOT_TABLE); }
 
     /**
      * Call once per loop, before aprilTagAlignment.update() and shooter.update().
@@ -127,7 +127,7 @@ public class AutoShot {
         tracker.update(limelight.getLastResult(), blue, clock.seconds());
 
         // ---- shot speed from distance
-        if (ShotConfig.AUTO_SPEED_ENABLED && ShotModel.available(table) && tracker.isVisible()
+        if (ShotConfig.AUTO_SPEED_ENABLED && table.available() && tracker.isVisible()
                 && tracker.hasDistance() && (aimHeld || shooter.isAutoTarget())) {
             double raw = autoSpeed();
             if (!Double.isNaN(raw)) {
@@ -162,12 +162,12 @@ public class AutoShot {
     }
 
     /** Same check for any tracker (used by autonomous too). */
-    public static boolean inShootingRange(TargetTracker tracker, ShotTable table) {
+    public static boolean inShootingRange(TargetTracker tracker, ShotCalibration table) {
         if (!tracker.isCellUp() || !tracker.hasDistance()) return false;
         double d = tracker.getDistanceInches();
         if (d < ShotConfig.MIN_SHOT_DISTANCE_IN || d > ShotConfig.MAX_SHOT_DISTANCE_IN) return false;
-        if (!ShotModel.available(table)) return true;
-        return !Double.isNaN(ShotModel.speedFor(d, tracker.getAimHeightInches(), table));
+        if (!table.available()) return true;
+        return !Double.isNaN(table.speedFor(d, tracker.getAimHeightInches()));
     }
 
     /** @return true for the blue alliance (picked during INIT). */
@@ -177,11 +177,11 @@ public class AutoShot {
 
     /** Flywheel speed for the current distance and aim height (model + table), NaN if unknown. */
     public double autoSpeed() {
-        return ShotModel.speedFor(tracker.getDistanceInches(), tracker.getAimHeightInches(), table);
+        return table.speedFor(tracker.getDistanceInches(), tracker.getAimHeightInches());
     }
 
     /** The table this TeleOp uses (rebuilt by {@link #reloadTable()}). */
-    public ShotTable getTable() { return table; }
+    public ShotCalibration getTable() { return table; }
 
     /** Two Driver Station lines at most. */
     public void addTelemetry(Telemetry telemetry) {

@@ -113,6 +113,7 @@ public class Shooter {
     /** Tuning only: NORMAL = full controller, KS_ONLY = power is just kS, FEEDFORWARD_ONLY = kS + kV, no kP. */
     public enum TuneMode { NORMAL, KS_ONLY, FEEDFORWARD_ONLY }
     private TuneMode tuneMode = TuneMode.NORMAL;
+    private boolean hubVelocityControl;
 
     /** Tuning OpModes only. Every other OpMode leaves this at NORMAL. */
     public void setTuneMode(TuneMode mode) {
@@ -182,6 +183,7 @@ public class Shooter {
         shooter = hwMap.get(DcMotorEx.class, "shooter"); // throws if misconfigured (intended)
         shooter.setDirection(DcMotorSimple.Direction.FORWARD);
         shooter.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
+        hubVelocityControl = false;
         // FLOAT: a flywheel should coast, not be braked. Braking wastes the stored speed and makes the next
         // spin-up start from zero.
         shooter.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
@@ -320,6 +322,12 @@ public class Shooter {
     public void setMinimumBetweenBallsSeconds(double seconds) {
         if (!Double.isFinite(seconds) || seconds < 0) throw new IllegalArgumentException("Invalid between-ball delay");
         betweenBallsOverride = seconds;
+    }
+
+    /** Use the motor controller's velocity loop for this shooter instance. */
+    public void useHubVelocityControl() {
+        shooter.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
+        hubVelocityControl = true;
     }
 
     /** Back to the manual presets. */
@@ -548,6 +556,11 @@ public class Shooter {
      */
     private void updatePIDF() {
         double target = getTargetLaunchPower();
+        if (hubVelocityControl) {
+            shooter.setVelocity(target);
+            lastPower = shooter.getPower();
+            return;
+        }
         double rawVelocity = velocity;
 
         double measuredDt = pidTimer.seconds();

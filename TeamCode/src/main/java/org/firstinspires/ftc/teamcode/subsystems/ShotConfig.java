@@ -122,7 +122,7 @@ public final class ShotConfig {
     public static double HIVE_TILT_DEG = 30.0;
 
     // =====================================================================
-    // SHOT MODEL (see ShotModel). Measure the angle and exit height on the robot; scale is tuned on the field.
+    // SHOT MODEL (see ShotCalibration). Measure the angle and exit height on the robot; scale is tuned on the field.
     // =====================================================================
     public static boolean USE_SHOT_MODEL = true;
     /** MEASURE: angle the ball leaves the shooter, degrees above level. */
