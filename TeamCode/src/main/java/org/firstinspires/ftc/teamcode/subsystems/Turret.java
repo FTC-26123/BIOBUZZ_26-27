@@ -116,9 +116,10 @@ public final class Turret {
 
         boolean visible = now - lastObservation <= MAX_TARGET_AGE_SEC
                 && hiveMotion.state(now) == HiveMotion.State.STABLE;
-        if (!aim || (!visible && !Double.isFinite(fieldBearing))) {
+        boolean knownTarget = targetCell >= 0;
+        if (!aim || (!knownTarget && !Double.isFinite(fieldBearing))) {
             stop();
-            status = aim ? "Hive: " + hiveMotion.state(now) : "Aim released";
+            status = aim ? "Waiting for a stable alliance AprilTag" : "Aim released";
             return;
         }
 
@@ -144,13 +145,31 @@ public final class Turret {
         // Crossing the angle wrap there should never command a full turret sweep.
         if (travelLimited && angle > maxAngle - Math.toRadians(15)) target = maxAngle;
         if (travelLimited && angle < minAngle + Math.toRadians(15)) target = minAngle;
+        commandAngle(target, MAX_POWER);
+        status = travelLimited ? "At soft limit" : visible && visionTrim
+                ? "Limelight + odometry, cell " + targetCell : "Odometry only";
+    }
+
+    /** A small encoder position step gives manual control with the same travel limits. */
+    public void jog(double direction) {
+        if (!homed || !Double.isFinite(direction) || direction == 0) {
+            stop();
+            status = homed ? "Manual released" : "Set the physical zero";
+            return;
+        }
+        double requested = getAngleRadians() + Math.copySign(Math.toRadians(8), direction);
+        double target = Math.max(minAngle, Math.min(maxAngle, requested));
+        travelLimited = target != requested;
+        commandAngle(target, Math.min(MAX_POWER, 0.2));
+        status = travelLimited ? "At soft limit" : "Manual turret";
+    }
+
+    private void commandAngle(double target, double power) {
         int ticks = (int) Math.max(Math.ceil(minAngle * ticksPerRad),
                 Math.min(Math.floor(maxAngle * ticksPerRad), Math.round(target * ticksPerRad)));
         motor.setTargetPosition(zeroTicks + ticks);
-        motor.setPower(MAX_POWER);
+        motor.setPower(power);
         targetDeg = Math.toDegrees(ticks / ticksPerRad);
-        status = travelLimited ? "At soft limit" : visible && visionTrim
-                ? "Tracking alliance cell " + targetCell : "Odometry acquisition";
     }
 
     private void observe(LLResult frame, boolean blue, double now) {
