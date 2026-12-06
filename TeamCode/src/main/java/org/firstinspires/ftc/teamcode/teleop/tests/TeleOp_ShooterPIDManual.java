@@ -72,8 +72,8 @@ public class TeleOp_ShooterPIDManual extends OpMode {
         Shooter.kS = 0;
         Shooter.kF = 0;
         Shooter.kP = 0;
-        Shooter.kI = 0;
-        Shooter.kD = 0;
+
+
         applyStep();
     }
 
@@ -182,7 +182,7 @@ public class TeleOp_ShooterPIDManual extends OpMode {
         if (step == 0) Shooter.kS = Math.max(0, Shooter.kS + d);
         else if (step == 1) Shooter.kF = Math.max(0, Shooter.kF + d);
         else Shooter.kP = Math.max(0, Shooter.kP + d);
-        shooter.resetIntegral();
+
     }
 
     private String instruction() {
