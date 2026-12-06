@@ -18,6 +18,7 @@ import org.firstinspires.ftc.teamcode.subsystems.ShotConfig;
 import org.firstinspires.ftc.teamcode.subsystems.Turret;
 import org.firstinspires.ftc.teamcode.subsystems.Intake;
 import org.firstinspires.ftc.teamcode.subsystems.Shooter;
+import org.firstinspires.ftc.teamcode.subsystems.BulkReads;
 import org.firstinspires.ftc.teamcode.subsystems.FlowerArm;
 import java.util.ArrayDeque;
 import java.util.Deque;
@@ -75,6 +76,7 @@ public abstract class TurretTwoTipAuto extends OpMode {
     private final ElapsedTime clock=new ElapsedTime();
     private final Intake intake=new Intake();
     private final Shooter shooter=new Shooter();
+    private BulkReads.FrameCache bulkFrame;
     private final FlowerArm flowerArm=new FlowerArm();
     private final Limelight camera=new Limelight();
     private Turret turret;
@@ -166,7 +168,7 @@ public abstract class TurretTwoTipAuto extends OpMode {
         limitedDrive=new LimitedDrive(tuned.drivetrain);
         follower=new Follower(tuned.localizer,limitedDrive,tuned.algorithm());
         pinpoint=hardwareMap.get(GoBildaPinpointDriver.class,"pinpoint");
-        intake.init(hardwareMap);shooter.init(hardwareMap,intake);shooter.useHubVelocityControl();
+        intake.init(hardwareMap);shooter.init(hardwareMap,intake);
         flowerArm.init(hardwareMap,true);ready=true;
         DcMotorEx turretMotor=hardwareMap.tryGet(DcMotorEx.class,"turret");
         if(turretMotor!=null)turret=new Turret(turretMotor,
@@ -176,6 +178,7 @@ public abstract class TurretTwoTipAuto extends OpMode {
         camera.initSafely(hardwareMap,ShotConfig.APRILTAG_PIPELINE);
         // A fresh simulator run starts at physical zero. The robot uses the driver's marked zero.
         if(InSimulator.YES&&turret!=null)turret.setForwardZero();
+        bulkFrame=BulkReads.manual(hardwareMap);
         placeStart();
         Pose start=startPose();shooter.stop();intake.stop();
         telemetry.addLine("Load FOUR pollen. Both own-side flower pots must contain four pollen.");
@@ -186,6 +189,7 @@ public abstract class TurretTwoTipAuto extends OpMode {
         telemetry.addLine("On the robot, center the turret and press Y before START.");
     }
     @Override public void init_loop() {
+        if(bulkFrame!=null)bulkFrame.beginFrame();
         selectPlanInInit();
         if(setupError==null&&follower!=null&&(placedBlue!=blueAlliance()||placedLowered!=loweredStart()))placeStart();
         if(setupError==null&&turret!=null&&gamepad1.y&&!zeroButton)turret.setForwardZero();
@@ -614,6 +618,7 @@ public abstract class TurretTwoTipAuto extends OpMode {
     }
     @Override public void loop(){
         if(state==State.DONE)return;
+        if(bulkFrame!=null)bulkFrame.beginFrame();
         flowerArm.update();
         if(flowerArm.isFaulted()){finish("Flower arm fault: "+flowerArm.getStatus());return;}
         double now=clock.seconds();if(now>=29.7){finish("Autonomous deadline");return;}
@@ -841,6 +846,7 @@ public abstract class TurretTwoTipAuto extends OpMode {
     }
     private void finish(String why){if(!"Parked".equals(why)&&follower!=null)abortDetails="state="+state+", curve="+(leg+1)+", pose="+follower.pose()+", velocity="+shooter.getCurrentSpeed()+", "+targetErrors();result=why;state=State.DONE;stop();report();}
     @Override public void stop(){
+        if(bulkFrame!=null){BulkReads.enable(hardwareMap);bulkFrame=null;}
         camera.stop();
         if(turret!=null)turret.stop();
         flowerArm.stop();
