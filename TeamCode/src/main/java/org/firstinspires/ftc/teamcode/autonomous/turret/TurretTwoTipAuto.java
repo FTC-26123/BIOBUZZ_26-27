@@ -460,9 +460,12 @@ public abstract class TurretTwoTipAuto extends OpMode {
         double maxSpeed=state==State.RECOVERY_DRIVE&&recovery==Recovery.GARDEN&&recoveryStep>=2&&recoveryStep<=4?13:46;
         if(state==State.DRIVE){
             if(leg==0)maxSpeed=31;
+            if(leg==LOW_OPENING||leg==6)maxSpeed=22;
             if(leg==4||leg==10)maxSpeed=20;
             if(leg==5)maxSpeed=54;
         }
+        double endDistance=pose.distance(target);
+        if(endDistance<8)maxSpeed=Math.min(maxSpeed,12+endDistance);
         double gain=distance>1e-6?Math.min(4.6,maxSpeed/distance):0;
         double c=Math.cos(pose.heading()),s=Math.sin(pose.heading());
         double vf=(dx*c+dy*s)*gain,vl=(-dx*s+dy*c)*gain;
