@@ -35,6 +35,13 @@ public abstract class TurretTwoTipAuto extends OpMode {
     private boolean placedBlue,placedLowered,zeroButton;
     private boolean flowerRecoveryUsed,lowSecondAttempt;
     private double lowCellReadyAt=-1;
+    private static final double STALL_SECONDS=3.0;
+    private final Deque<Pose> detourRoute=new ArrayDeque<>();
+    private Pose motionAnchor,detourGoal;
+    private double progressAt;
+    private boolean detourTried;
+    private int detours;
+    private State resumeDriveState;
     private final Deque<Pose> transferRoute=new ArrayDeque<>();
     private int transferDestination;
     private static final int LOW_OPENING=12,LOW_NEAR_SHOT=14,LOW_GARDEN_SHOT=15;
@@ -55,7 +62,7 @@ public abstract class TurretTwoTipAuto extends OpMode {
     private static final double HIVE_X_IN=.32385/.0254;
     private static final double HIVE_MOUTH_Y_IN=.392176/.0254;
     private static final double SHOT_TRIM_PER_INCH=20;
-    private enum State { LOWER_RAMP, DRIVE, SHOOT, PUSH, COLLECT, GARDEN_ARM, RECOVERY_DRIVE, TRANSFER, FALLBACK, DONE }
+    private enum State { LOWER_RAMP, DRIVE, SHOOT, PUSH, COLLECT, GARDEN_ARM, RECOVERY_DRIVE, TRANSFER, DETOUR, FALLBACK, DONE }
     private State state=State.DONE;
     private enum Recovery { NONE, GARDEN, FLOWER }
     private Recovery recovery=Recovery.NONE;
@@ -356,9 +363,84 @@ public abstract class TurretTwoTipAuto extends OpMode {
         beginTracking(path);
     }
     private void beginTracking(Path path){
+        motionAnchor=follower.pose();progressAt=clock.seconds();
+        if(state!=State.DETOUR)detourTried=false;
         for(int i=0;i<driveSamples.length;i++)driveSamples[i]=path.get(i/(driveSamples.length-1.0));
         closestSample=0;
         follower.manual(new DrivePowers(0,0,0));
+    }
+
+    private boolean isTraveling(){
+        return state==State.DRIVE||state==State.TRANSFER||state==State.RECOVERY_DRIVE||state==State.FALLBACK;
+    }
+
+    private boolean recoverIfStalled(double now){
+        if(!isTraveling()||target==null||contactPot()>=0)return false;
+        Pose pose=follower.pose();
+        if(motionAnchor==null||pose.distance(motionAnchor)>=1.5
+                ||Math.abs(wrapHeading(pose.heading()-motionAnchor.heading()))>=Math.toRadians(5)){
+            motionAnchor=pose;progressAt=now;return false;
+        }
+        if(now-progressAt<STALL_SECONDS||pose.distance(target)<3)return false;
+        if(!detourTried&&detours<2&&now+reserve()+3.0<29.2&&planDetour(pose)){
+            detourTried=true;detours++;resumeDriveState=state;detourGoal=target;
+            state=State.DETOUR;
+            shooter.setFeedPermit(false);shooter.holdFire();intake.stop();
+            result="Drive stalled; trying a clearance-checked detour";
+            nextDetourWaypoint();return true;
+        }
+        stopAfterBlockedDrive();return true;
+    }
+
+    private static double wrapHeading(double angle){
+        return Math.atan2(Math.sin(angle),Math.cos(angle));
+    }
+
+    /** Probe both sides of the blocked direction and pick the shorter geometrically valid bypass. */
+    private boolean planDetour(Pose start){
+        double dx=target.x()-start.x(),dy=target.y()-start.y();
+        double distance=Math.hypot(dx,dy);
+        double ux=dx/distance,uy=dy/distance;
+        double travel=Math.min(24,Math.max(12,distance*.55));
+        double best=Double.POSITIVE_INFINITY;
+        detourRoute.clear();
+        for(double side:new double[]{-1,1}){
+            for(double offset:new double[]{10,15}){
+                double ox=-uy*side*offset,oy=ux*side*offset;
+                Pose beside=new Pose(start.x()+ox,start.y()+oy,start.heading());
+                Pose ahead=new Pose(beside.x()+ux*travel,beside.y()+uy*travel,start.heading());
+                Pose goal=new Pose(target.x(),target.y(),ahead.heading()+wrapHeading(target.heading()-ahead.heading()));
+                double length=start.distance(beside)+beside.distance(ahead)+ahead.distance(goal);
+                if(length<best&&segmentClear(start,beside)&&segmentClear(beside,ahead)&&segmentClear(ahead,goal)){
+                    best=length;detourRoute.clear();
+                    detourRoute.add(beside);detourRoute.add(ahead);detourRoute.add(goal);
+                }
+            }
+        }
+        return !detourRoute.isEmpty();
+    }
+
+    private boolean segmentClear(Pose from,Pose to){
+        Path line=Paths.line(from,to).linear(from,to);
+        for(int i=0;i<=60;i++)if(!clear(line.get(i/60.0)))return false;
+        return true;
+    }
+
+    private void nextDetourWaypoint(){
+        if(detourRoute.isEmpty()){
+            target=detourGoal;state=resumeDriveState;began=clock.seconds();
+            follower.hold(target);return;
+        }
+        Pose from=follower.pose();
+        target=detourRoute.remove();
+        if(!trackCheckedLine(from,target)){stopAfterBlockedDrive();return;}
+        began=clock.seconds();
+    }
+
+    private void stopAfterBlockedDrive(){
+        boolean parking=state==State.FALLBACK||state==State.DETOUR&&resumeDriveState==State.FALLBACK;
+        if(parking)finish("Parking path blocked");
+        else park("No safe drive detour");
     }
 
     /** Track a short lookahead on the Pedro curve with measured-velocity damping. */
@@ -555,6 +637,14 @@ public abstract class TurretTwoTipAuto extends OpMode {
         if(pinpoint.getDeviceStatus()!=GoBildaPinpointDriver.DeviceStatus.READY){finish("Odometry not ready: "+pinpoint.getDeviceStatus());return;}
         if(!Double.isFinite(follower.velocity().vx)||!Double.isFinite(follower.velocity().vy)){finish("Invalid odometry velocity");return;}
         if(!clear(follower.pose())){finish("Geometry clearance interlock");return;}
+        if(state==State.DETOUR){
+            if(at(1.8,4,4))nextDetourWaypoint();
+            else if(now-began>=STALL_SECONDS&&follower.pose().distance(motionAnchor)<1.5
+                    ||now-began>=5.5||now+reserve()>=29.2)stopAfterBlockedDrive();
+            else trackPath();
+            report();return;
+        }
+        if(recoverIfStalled(now)){report();return;}
         if(tipGoal()==0){
             if(at(NORMAL_TRAVEL_TOLERANCE_INCHES,3,3))nextFallback();
             else if(now-began>6)finish("Parking waypoint timeout");
@@ -725,6 +815,7 @@ public abstract class TurretTwoTipAuto extends OpMode {
     }
     private void report(){
         telemetry.addData("Selected auto",selectionText());
+        telemetry.addData("Drive detours",detours);
         telemetry.addData("Tip recovery",recoveryReport);
         telemetry.addData("Setup",setupError==null?"Ready":setupError);
         telemetry.addData("Abort details",abortDetails);
