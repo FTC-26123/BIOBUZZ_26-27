@@ -35,7 +35,6 @@ public final class TeleOp_TurretTrackingTest extends OpMode {
                     PIVOT_FORWARD, PIVOT_LEFT, LENS_FORWARD, LENS_RIGHT);
             follower = Constants.create(hardwareMap);
             cameraReady = camera.initSafely(hardwareMap, ShotConfig.APRILTAG_PIPELINE);
-            if (!cameraReady) setupError = "Configure the Limelight and APRILTAG_PIPELINE";
         } catch (RuntimeException error) {
             setupError = error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage();
         }
@@ -57,13 +56,15 @@ public final class TeleOp_TurretTrackingTest extends OpMode {
     public void loop() {
         if (setupError == null) {
             selectAlliance();
-            checkZero();
             follower.manual(-0.25 * gamepad1.left_stick_y, -0.25 * gamepad1.left_stick_x,
                     -0.25 * gamepad1.right_stick_x);
             follower.update();
-            camera.update();
-            turret.update(follower.pose(), follower.velocity(), camera.getLastResult(), blue,
-                    gamepad1.left_bumper && !gamepad1.y);
+            if (cameraReady) camera.update();
+            int jog = (gamepad1.dpad_left ? 1 : 0) - (gamepad1.dpad_right ? 1 : 0);
+            turret.update(follower.pose(), follower.velocity(),
+                    cameraReady ? camera.getLastResult() : null, blue,
+                    gamepad1.left_bumper && jog == 0);
+            if (jog != 0) turret.jog(jog);
         }
         showStatus();
     }
@@ -79,7 +80,9 @@ public final class TeleOp_TurretTrackingTest extends OpMode {
     }
 
     private void showStatus() {
-        telemetry.addLine("X: blue | B: red | Y: confirm physical forward | Hold LB: track");
+        telemetry.addLine("X: blue | B: red | INIT Y: forward zero | Hold LB: track");
+        telemetry.addLine("D-pad left/right: manual turret");
+        telemetry.addData("Limelight", cameraReady ? "Ready" : "Unavailable");
         telemetry.addData("Alliance", blue ? "Blue" : "Red");
         if (setupError != null) {
             telemetry.addData("Setup", setupError);
