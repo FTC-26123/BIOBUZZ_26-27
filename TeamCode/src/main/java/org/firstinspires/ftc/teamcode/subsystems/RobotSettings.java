@@ -106,10 +106,6 @@ public final class RobotSettings {
                 () -> Shooter.kF, v -> Shooter.kF = v);
         num(g, "kP", 0.0001, 0, 1, "Proportional: fast recovery. Too high = overshoot or humming",
                 () -> Shooter.kP, v -> Shooter.kP = v);
-        num(g, "kI", 0.0001, 0, 1, "Leave 0 on a flywheel (causes big swings)",
-                () -> Shooter.kI, v -> Shooter.kI = v);
-        num(g, "kD", 0.0001, 0, 1, "Leave 0 on a flywheel (too much damping)",
-                () -> Shooter.kD, v -> Shooter.kD = v);
 
         g = "Shooter speeds";
         for (int i = 0; i < Shooter.LAUNCHING_POWERS.length; i++) {

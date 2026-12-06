@@ -13,7 +13,7 @@ import org.firstinspires.ftc.robotcore.external.Telemetry;
  * Launcher flywheel subsystem.
  *
  * Features:
- *  - Software PIDF velocity control (derivative on filtered measurement, no kick on target change)
+ *  - Software flywheel boost and feedforward + proportional velocity hold
  *  - Battery voltage compensation of the feedforward term
  *  - One ball at a time: feeding only happens while the flywheel is inside its speed window. The moment a shot
  *    pulls the speed down, the gate closes (windmill braked, transfer stopped) and reopens as soon as the speed
@@ -97,23 +97,19 @@ public class Shooter {
     private final ElapsedTime voltageTimer = new ElapsedTime();
     private boolean voltageRead = false;
 
-    // ---------------------- PIDF Coefficients ----------------------
+    // ---------------------- Flywheel gains (normalized at 12 V) ----------------------
     // Code defaults only. The values used are the ones saved on the robot (Robot Settings OpMode or the
     // "Shooter PIDF Manual" tuning OpMode), so changing them never needs a rebuild.
     // Flywheel control as in "PID Control Full Course: Flywheels" (B. Pratt): power = kS + kV x target + kP x error.
     // kS = power that just starts the wheel turning, kV (field name kF) = power per tick/sec, kP = correction.
-    // Integral and derivative are not used on a flywheel (leave kI and kD at 0).
     public static double kS = 0.18;
-    public static double kP = 0.0045;
-    public static double kI = 0.0;
-    public static double kD = 0.0;
+    public static double kP = 0.0010;
     /** kV: feedforward power per tick/sec of target (called kF in older code). */
     public static double kF = 0.000480;
 
     /** Tuning only: NORMAL = full controller, KS_ONLY = power is just kS, FEEDFORWARD_ONLY = kS + kV, no kP. */
     public enum TuneMode { NORMAL, KS_ONLY, FEEDFORWARD_ONLY }
     private TuneMode tuneMode = TuneMode.NORMAL;
-    private boolean hubVelocityControl;
     private boolean boosting;
     private static final double BOOST_ENTER_ERROR = 350;
     private static final double BOOST_EXIT_ERROR = 200;
@@ -121,19 +117,16 @@ public class Shooter {
     /** Tuning OpModes only. Every other OpMode leaves this at NORMAL. */
     public void setTuneMode(TuneMode mode) {
         tuneMode = mode == null ? TuneMode.NORMAL : mode;
-        integralSum = 0;
+        resetControl();
     }
 
-    private static final double VELOCITY_FILTER_ALPHA = 0.4; // 1.0 = no filtering
-    private static final double INTEGRAL_ZONE = 100;         // integrate only within this error
-    private static final double INTEGRAL_LIMIT = 2500;
-
-    private double integralSum = 0;
-    private double filteredVelocity = 0;
-    private double lastFilteredVelocity = 0;
-    private double lastPower = 0;
-    private final ElapsedTime pidTimer = new ElapsedTime();
-    private boolean pidInitialized = false;
+    private static final double FILTER_SECONDS = 0.035;
+    private static final double FIRST_SETTLE_SECONDS = 0.10;
+    private static final double MAX_PROPORTIONAL_TRIM = 0.18;
+    private double filteredVelocity;
+    private double lastPower;
+    private final ElapsedTime filterTimer = new ElapsedTime();
+    private boolean filterInitialized;
     /** Flywheel speed sampled once per update(); everything inside one loop uses this same reading. */
     private double velocity = 0;
 
@@ -186,7 +179,6 @@ public class Shooter {
         shooter = hwMap.get(DcMotorEx.class, "shooter"); // throws if misconfigured (intended)
         shooter.setDirection(DcMotorSimple.Direction.FORWARD);
         shooter.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
-        hubVelocityControl = false;
         boosting = false;
         // FLOAT: a flywheel should coast, not be braked. Braking wastes the stored speed and makes the next
         // spin-up start from zero.
@@ -198,6 +190,7 @@ public class Shooter {
             break;
         }
         voltageRead = false;
+        cachedVoltage = REFERENCE_VOLTAGE;
 
         shooterStatus = OFF;
         feedRequested = false;
@@ -206,7 +199,7 @@ public class Shooter {
         firstFeed = true;
         autoActive = false;
         feedPermit = true;
-        resetPID();
+        resetControl();
     }
 
     // =====================================================================
@@ -225,6 +218,8 @@ public class Shooter {
         }
         if (feedRequested && (STARTING.equals(shooterStatus) || SHOOTING.equals(shooterStatus))) return;
         feedRequested = true;
+        wasInWindow = false;
+        inWindowTimer.reset();
         afterShot = false;   // the first ball of a volley does not wait
         if (SPINNING.equals(shooterStatus) || STARTING.equals(shooterStatus) || SHOOTING.equals(shooterStatus)) {
             // Flywheel already running: keep its PID state, the gate opens as soon as the speed is in the window.
@@ -233,7 +228,7 @@ public class Shooter {
         }
         shooterStatus = STARTING;
         pauseTimer.reset();
-        resetPID();
+        resetControl();
         needsClear = true;    // unload the windmill once before this volley
         firstFeed = true;
         feedStage = FeedStage.NONE;
@@ -248,7 +243,7 @@ public class Shooter {
         if (getTargetLaunchPower() <= 0) return;
         if (OFF.equals(shooterStatus) || STOPPING.equals(shooterStatus)) {
             pauseTimer.reset();
-            resetPID();
+            resetControl();
             needsClear = true;
             firstFeed = true;
             feedRequested = false;
@@ -289,7 +284,7 @@ public class Shooter {
             shooter.setPower(0);
         }
         lastPower = 0;
-        resetPID();
+        resetControl();
     }
 
     /**
@@ -327,13 +322,6 @@ public class Shooter {
     public void setMinimumBetweenBallsSeconds(double seconds) {
         if (!Double.isFinite(seconds) || seconds < 0) throw new IllegalArgumentException("Invalid between-ball delay");
         betweenBallsOverride = seconds;
-    }
-
-    /** Use the motor controller's velocity loop for this shooter instance. */
-    public void useHubVelocityControl() {
-        endBoost();
-        shooter.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
-        hubVelocityControl = true;
     }
 
     /** Back to the manual presets. */
@@ -467,7 +455,9 @@ public class Shooter {
      */
     public boolean isReady() {
         double target = getTargetLaunchPower();
-        return isRunning() && target > 0 && Math.abs(velocity - target) <= READY_TOLERANCE;
+        return isRunning() && !boosting && filterInitialized && target > 0
+                && Math.abs(velocity - target) <= READY_TOLERANCE
+                && Math.abs(filteredVelocity - target) <= READY_TOLERANCE;
     }
 
     /**
@@ -479,7 +469,7 @@ public class Shooter {
         telemetry.addData("Target (t/s)", "%.0f", getTargetLaunchPower());
         telemetry.addData("Velocity (t/s)", "%.0f", velocity);
         telemetry.addData("Power", "%.3f", lastPower);
-        telemetry.addData("Flywheel control", boosting ? "Full-power boost" : hubVelocityControl ? "Hub velocity PIDF" : "Software PIDF");
+        telemetry.addData("Flywheel control", boosting ? "Full-power boost" : "Voltage FF + P");
         telemetry.addData("Battery (V)", "%.2f", getBatteryVoltage());
         telemetry.addData("Ready (+/-50)", isReady());
         telemetry.addData("Feed step", feedStage.name());
@@ -500,7 +490,7 @@ public class Shooter {
             if (getTargetLaunchPower() <= 0) stop();
             else {
                 if (intake != null) intake.setBatteryVoltage(getBatteryVoltage());
-                updatePIDF();
+                updateFlywheelPower();
                 shooterStatus = STARTING;
             }
         } else {
@@ -520,7 +510,7 @@ public class Shooter {
             return;
         }
         if (intake != null) intake.setBatteryVoltage(getBatteryVoltage());
-        updatePIDF();
+        updateFlywheelPower();
         if (feedRequested) {
             handleAutoShooting();
         } else {
@@ -537,10 +527,7 @@ public class Shooter {
 
     /** "Off" and "Stopping": no power; Stopping becomes Off once the wheel has coasted down. */
     private void endBoost() {
-        if (!boosting) return;
         boosting = false;
-        if (hubVelocityControl) shooter.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
-        resetPID();
     }
 
     private void idle() {
@@ -554,91 +541,56 @@ public class Shooter {
         }
     }
 
-    /** Clears the integral term (tuning: call after changing gains so old windup does not carry over). */
-    public void resetIntegral() {
-        integralSum = 0;
+    private void resetControl() {
+        filterTimer.reset();
+        filterInitialized = false;
     }
 
-    private void resetPID() {
-        integralSum = 0;
-        pidTimer.reset();
-        pidInitialized = false;
-    }
-
-    /**
-     * Plain PIDF with voltage-scaled feedforward. The derivative acts on the low-pass
-     * filtered measurement (not the error), so changing the target does not cause a derivative spike.
-     */
-    private void updatePIDF() {
+    private void updateFlywheelPower() {
         double target = getTargetLaunchPower();
-        double errorFromTarget = target - velocity;
-        boolean needsBoost = tuneMode == TuneMode.NORMAL && target >= 500
-                && Double.isFinite(velocity)
-                && errorFromTarget > (boosting ? BOOST_EXIT_ERROR : BOOST_ENTER_ERROR);
-        if (needsBoost) {
-            if (!boosting) {
-                boosting = true;
-                resetPID();
-                if (hubVelocityControl) shooter.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
-            }
-            shooter.setPower(1);
-            lastPower = 1;
+        double dt = filterTimer.seconds();
+        filterTimer.reset();
+
+        if (!Double.isFinite(velocity)) {
+            endBoost();
+            filterInitialized = false;
+            applyPower(0);
             return;
         }
-        endBoost();
-        if (hubVelocityControl) {
-            shooter.setVelocity(target);
-            lastPower = shooter.getPower();
-            return;
-        }
-        double rawVelocity = velocity;
 
-        double measuredDt = pidTimer.seconds();
-        pidTimer.reset();
-
-        double dt;
-        if (!pidInitialized || measuredDt <= 0.00001 || measuredDt > 0.2) {
-            filteredVelocity = rawVelocity;
-            lastFilteredVelocity = rawVelocity;
-            pidInitialized = true;
-            dt = 0.01;
+        if (!filterInitialized || dt > 0.25) {
+            filteredVelocity = velocity;
+            filterInitialized = true;
         } else {
-            dt = measuredDt;
-            filteredVelocity += VELOCITY_FILTER_ALPHA * (rawVelocity - filteredVelocity);
+            double alpha = -Math.expm1(-dt / FILTER_SECONDS);
+            filteredVelocity += alpha * (velocity - filteredVelocity);
         }
 
-        double error = target - rawVelocity;
-
-        // d(error)/dt == -d(velocity)/dt for a constant target
-        double derivative = -(filteredVelocity - lastFilteredVelocity) / dt;
-        lastFilteredVelocity = filteredVelocity;
-
-        // Anti-windup: integrate only near target. Outside the zone the integral is HELD, not cleared, so the
-        // trim it has learned is still there when the speed comes back after a shot.
-        if (Math.abs(error) < INTEGRAL_ZONE) {
-            integralSum += error * dt;
-            integralSum = Math.max(-INTEGRAL_LIMIT, Math.min(INTEGRAL_LIMIT, integralSum));
-        }
-
-        double voltageScale = REFERENCE_VOLTAGE / getBatteryVoltage();
-        double ff = (kS + kF * target) * voltageScale;
-        if (tuneMode == TuneMode.KS_ONLY) {
-            lastPower = Math.max(0.0, Math.min(1.0, kS * voltageScale));
-            if (shooter != null) shooter.setPower(lastPower);
-            return;
-        }
-        if (tuneMode == TuneMode.FEEDFORWARD_ONLY) {
-            lastPower = Math.max(0.0, Math.min(1.0, ff));
-            if (shooter != null) shooter.setPower(lastPower);
+        double deficit = target - velocity;
+        boosting = tuneMode == TuneMode.NORMAL
+                && deficit > (boosting ? BOOST_EXIT_ERROR : BOOST_ENTER_ERROR);
+        if (boosting) {
+            applyPower(1);
             return;
         }
 
-        double calculatedPower = ff + (kP * error) + (kI * integralSum) + (kD * derivative);
-        lastPower = Math.max(0.0, Math.min(1.0, calculatedPower));
-
-        if (shooter != null) {
-            shooter.setPower(lastPower);
+        // The simulator's default flywheel is a zero-friction, 2,800 ticks/sec model.
+        boolean simulated = InSimulator.YES && tuneMode == TuneMode.NORMAL;
+        double staticDuty = simulated ? 0 : kS;
+        double speedGain = simulated ? 1.0 / 2800.0 : kF;
+        double proportionalGain = simulated ? .001 : kP;
+        double referenceDuty = staticDuty;
+        if (tuneMode != TuneMode.KS_ONLY) referenceDuty += speedGain * target;
+        if (tuneMode == TuneMode.NORMAL) {
+            double trim = proportionalGain * (target - filteredVelocity);
+            referenceDuty += Math.max(-MAX_PROPORTIONAL_TRIM, Math.min(MAX_PROPORTIONAL_TRIM, trim));
         }
+        applyPower(referenceDuty * REFERENCE_VOLTAGE / getBatteryVoltage());
+    }
+
+    private void applyPower(double duty) {
+        lastPower = Math.max(0, Math.min(1, duty));
+        if (shooter != null) shooter.setPower(lastPower);
     }
 
     /**
@@ -653,7 +605,10 @@ public class Shooter {
         double target = getTargetLaunchPower();
         double speed = velocity;
 
-        boolean inWindow = speed >= target - RESUME_BELOW_TARGET && speed <= target + RESUME_ABOVE_TARGET;
+        boolean inWindow = !boosting && filterInitialized
+                && speed >= target - RESUME_BELOW_TARGET && speed <= target + RESUME_ABOVE_TARGET
+                && filteredVelocity >= target - RESUME_BELOW_TARGET
+                && filteredVelocity <= target + RESUME_ABOVE_TARGET;
         // A changed target (preset or trim) must be re-earned: never feed at the old speed.
         boolean targetMoved = target != gateTarget && !inWindow;
         gateTarget = target;
@@ -673,7 +628,8 @@ public class Shooter {
             } else {
                 feedReferenceValid = false;
             }
-            if (shot || speed < target - PAUSE_BELOW_TARGET || speed > target + PAUSE_ABOVE_TARGET || targetMoved) {
+            if (shot || boosting || !filterInitialized || speed < target - PAUSE_BELOW_TARGET
+                    || speed > target + PAUSE_ABOVE_TARGET || targetMoved) {
                 if (shot) {
                     afterShot = true;
                     // A counted load drop can stay inside the speed window. Start
@@ -690,14 +646,15 @@ public class Shooter {
             if (inWindow && !wasInWindow) inWindowTimer.reset();
             // Between balls, the speed must have been back for BETWEEN_BALLS_SEC before the next ball goes.
             double recoveryWait = Double.isNaN(betweenBallsOverride) ? BETWEEN_BALLS_SEC : betweenBallsOverride;
-            boolean settled = !afterShot || inWindowTimer.seconds() >= recoveryWait;
+            double requiredSettle = afterShot ? Math.max(FIRST_SETTLE_SECONDS, recoveryWait) : FIRST_SETTLE_SECONDS;
+            boolean settled = inWindowTimer.seconds() >= requiredSettle;
             if (pauseTimer.seconds() >= MIN_PAUSE_SEC && inWindow && settled) {
                 shooterStatus = SHOOTING;
                 afterShot = false;
             }
         }
         wasInWindow = inWindow;
-        advanceFeed(SHOOTING.equals(shooterStatus) && feedPermit);
+        advanceFeed(SHOOTING.equals(shooterStatus) && feedPermit && !boosting && filterInitialized);
     }
 
     /**

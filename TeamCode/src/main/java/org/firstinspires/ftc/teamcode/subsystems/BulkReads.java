@@ -17,19 +17,55 @@ import com.qualcomm.robotcore.hardware.HardwareMap;
 public final class BulkReads {
     private BulkReads() {}
 
-    @SuppressWarnings({"unchecked", "rawtypes"})
     public static void enable(HardwareMap hardwareMap) {
+        configure(hardwareMap, "AUTO");
+    }
+
+    public static FrameCache manual(HardwareMap hardwareMap) {
+        return configure(hardwareMap, "MANUAL");
+    }
+
+    public static final class FrameCache {
+        private final java.lang.reflect.Method clear;
+        private final java.util.List<Object> hubs;
+
+        private FrameCache(java.lang.reflect.Method clear, java.util.List<Object> hubs) {
+            this.clear = clear;
+            this.hubs = hubs;
+        }
+
+        public void beginFrame() {
+            for (Object hub : hubs) {
+                try {
+                    clear.invoke(hub);
+                } catch (ReflectiveOperationException error) {
+                    throw new IllegalStateException("Could not refresh REV bulk cache", error);
+                }
+            }
+        }
+    }
+
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static FrameCache configure(HardwareMap hardwareMap, String cachingMode) {
         try {
             Class<?> lynx = Class.forName("com.qualcomm.hardware.lynx.LynxModule");
             Class modeClass = Class.forName("com.qualcomm.hardware.lynx.LynxModule$BulkCachingMode");
-            Object auto = Enum.valueOf(modeClass, "AUTO");
+            Object mode = Enum.valueOf(modeClass, cachingMode);
+            java.lang.reflect.Method setMode = lynx.getMethod("setBulkCachingMode", modeClass);
+            java.lang.reflect.Method clear = lynx.getMethod("clearBulkCache");
+            java.util.List<Object> configured = new java.util.ArrayList<>();
             Iterable<?> hubs = (Iterable<?>) hardwareMap.getClass().getMethod("getAll", Class.class)
                     .invoke(hardwareMap, lynx);
             for (Object hub : hubs) {
-                lynx.getMethod("setBulkCachingMode", modeClass).invoke(hub, auto);
+                setMode.invoke(hub, mode);
+                configured.add(hub);
             }
-        } catch (Throwable ignored) {
-            // No REV hubs (simulator / test fixture): reads simply stay uncached.
+            FrameCache frame = new FrameCache(clear, configured);
+            frame.beginFrame();
+            return frame;
+        } catch (ReflectiveOperationException | LinkageError ignored) {
+            // Legacy simulator fixtures may not include the REV SDK classes.
+            return new FrameCache(null, java.util.Collections.emptyList());
         }
     }
 }
