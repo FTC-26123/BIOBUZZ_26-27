@@ -1,5 +1,7 @@
 package org.firstinspires.ftc.teamcode.teleop;
 
+import org.firstinspires.ftc.teamcode.subsystems.BulkReads;
+
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.hardware.Gamepad;
 import com.qualcomm.robotcore.util.ElapsedTime;
@@ -27,6 +29,7 @@ public abstract class TeleOp_BaseCodeOneController extends OpMode {
 
     // ---------------------- Subsystems & Hardware Objects ----------------------
     public Shooter shooter = new Shooter();
+    private BulkReads.FrameCache bulkFrame;
     public Intake intake = new Intake();
     public MecanumDrive driveTrain = new MecanumDrive();
     public ElapsedTime TeleOpRuntime = new ElapsedTime();
@@ -53,6 +56,7 @@ public abstract class TeleOp_BaseCodeOneController extends OpMode {
         leds.init(hardwareMap);        // does nothing if the Blinkin is missing
         shooter.init(hardwareMap, intake);
         driveTrain.enablePositionHold(hardwareMap);
+        bulkFrame = BulkReads.manual(hardwareMap);
     }
 
     /**
@@ -60,6 +64,7 @@ public abstract class TeleOp_BaseCodeOneController extends OpMode {
      */
     @Override
     public void init_loop() {
+        if (bulkFrame != null) bulkFrame.beginFrame();
         autoShot.selectAlliance(gamepad1, telemetry);
         leds.showInit(autoShot, flowerArm, TeleOpRuntime.seconds());
         leds.addTelemetry(telemetry);
@@ -80,6 +85,7 @@ public abstract class TeleOp_BaseCodeOneController extends OpMode {
      */
     @Override
     public void loop() {
+        if (bulkFrame != null) bulkFrame.beginFrame();
         // AUTO END: TeleOp is over at MatchTime.TELEOP_SEC (120 s) - stop everything and end the program.
         if (MatchTime.over(TeleOpRuntime.seconds(), MatchTime.TELEOP_SEC)) {
             stop();
@@ -130,6 +136,10 @@ public abstract class TeleOp_BaseCodeOneController extends OpMode {
 
     @Override
     public void stop() {
+        if (bulkFrame != null) {
+            BulkReads.enable(hardwareMap);
+            bulkFrame = null;
+        }
         driveTrain.stop();
         flowerArm.stop();
         autoShot.stop();
@@ -236,4 +246,3 @@ public abstract class TeleOp_BaseCodeOneController extends OpMode {
         }
     }
 }
-
