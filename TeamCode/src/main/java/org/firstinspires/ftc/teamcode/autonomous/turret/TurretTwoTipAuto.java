@@ -11,7 +11,6 @@ import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.util.ElapsedTime;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
-import com.qualcomm.robotcore.hardware.TouchSensor;
 import org.firstinspires.ftc.teamcode.subsystems.InSimulator;
 import org.firstinspires.ftc.teamcode.subsystems.Limelight;
 import org.firstinspires.ftc.teamcode.subsystems.ShotConfig;
@@ -172,9 +171,7 @@ public abstract class TurretTwoTipAuto extends OpMode {
         flowerArm.init(hardwareMap,true);ready=true;
         DcMotorEx turretMotor=hardwareMap.tryGet(DcMotorEx.class,"turret");
         if(turretMotor!=null)turret=new Turret(turretMotor,
-                hardwareMap.tryGet(TouchSensor.class,"turretLeftLimit"),
-                hardwareMap.tryGet(TouchSensor.class,"turretRightLimit"),
-                TURRET_DIRECTION,Turret.ticksPerRevolution(),-180,180,PIVOT_FORWARD,PIVOT_LEFT,LENS_FORWARD,LENS_RIGHT);
+                TURRET_DIRECTION,Turret.ticksPerRevolution(),Turret.MIN_DEGREES,Turret.MAX_DEGREES,PIVOT_FORWARD,PIVOT_LEFT,LENS_FORWARD,LENS_RIGHT);
         camera.initSafely(hardwareMap,ShotConfig.APRILTAG_PIPELINE);
         // A fresh simulator run starts at physical zero. The robot uses the driver's marked zero.
         if(InSimulator.YES&&turret!=null)turret.setForwardZero();
