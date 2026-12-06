@@ -114,6 +114,9 @@ public class Shooter {
     public enum TuneMode { NORMAL, KS_ONLY, FEEDFORWARD_ONLY }
     private TuneMode tuneMode = TuneMode.NORMAL;
     private boolean hubVelocityControl;
+    private boolean boosting;
+    private static final double BOOST_ENTER_ERROR = 350;
+    private static final double BOOST_EXIT_ERROR = 200;
 
     /** Tuning OpModes only. Every other OpMode leaves this at NORMAL. */
     public void setTuneMode(TuneMode mode) {
@@ -184,6 +187,7 @@ public class Shooter {
         shooter.setDirection(DcMotorSimple.Direction.FORWARD);
         shooter.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
         hubVelocityControl = false;
+        boosting = false;
         // FLOAT: a flywheel should coast, not be braked. Braking wastes the stored speed and makes the next
         // spin-up start from zero.
         shooter.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
@@ -280,6 +284,7 @@ public class Shooter {
         }
         feedRequested = false;
         releaseIntake();
+        endBoost();
         if (shooter != null) {
             shooter.setPower(0);
         }
@@ -326,6 +331,7 @@ public class Shooter {
 
     /** Use the motor controller's velocity loop for this shooter instance. */
     public void useHubVelocityControl() {
+        endBoost();
         shooter.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
         hubVelocityControl = true;
     }
@@ -473,6 +479,7 @@ public class Shooter {
         telemetry.addData("Target (t/s)", "%.0f", getTargetLaunchPower());
         telemetry.addData("Velocity (t/s)", "%.0f", velocity);
         telemetry.addData("Power", "%.3f", lastPower);
+        telemetry.addData("Flywheel control", boosting ? "Full-power boost" : hubVelocityControl ? "Hub velocity PIDF" : "Software PIDF");
         telemetry.addData("Battery (V)", "%.2f", getBatteryVoltage());
         telemetry.addData("Ready (+/-50)", isReady());
         telemetry.addData("Feed step", feedStage.name());
@@ -529,7 +536,15 @@ public class Shooter {
     // =====================================================================
 
     /** "Off" and "Stopping": no power; Stopping becomes Off once the wheel has coasted down. */
+    private void endBoost() {
+        if (!boosting) return;
+        boosting = false;
+        if (hubVelocityControl) shooter.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
+        resetPID();
+    }
+
     private void idle() {
+        endBoost();
         if (shooter != null) {
             shooter.setPower(0);
         }
@@ -556,6 +571,21 @@ public class Shooter {
      */
     private void updatePIDF() {
         double target = getTargetLaunchPower();
+        double errorFromTarget = target - velocity;
+        boolean needsBoost = tuneMode == TuneMode.NORMAL && target >= 500
+                && Double.isFinite(velocity)
+                && errorFromTarget > (boosting ? BOOST_EXIT_ERROR : BOOST_ENTER_ERROR);
+        if (needsBoost) {
+            if (!boosting) {
+                boosting = true;
+                resetPID();
+                if (hubVelocityControl) shooter.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
+            }
+            shooter.setPower(1);
+            lastPower = 1;
+            return;
+        }
+        endBoost();
         if (hubVelocityControl) {
             shooter.setVelocity(target);
             lastPower = shooter.getPower();
