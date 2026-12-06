@@ -5,7 +5,6 @@ import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
-import com.qualcomm.robotcore.hardware.TouchSensor;
 
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 import org.firstinspires.ftc.teamcode.subsystems.Limelight;
@@ -15,7 +14,6 @@ import org.firstinspires.ftc.teamcode.subsystems.Turret;
 @TeleOp(name = "Turret Tracking Test", group = "Tests")
 public final class TeleOp_TurretTrackingTest extends OpMode {
     // Measure on the actual turret. Positive ticks and positive angles must both be CCW.
-    private static final double MIN_DEG = -160, MAX_DEG = 160;
     private static final DcMotorSimple.Direction DIRECTION = DcMotorSimple.Direction.FORWARD;
 
     // Inches. Pivot is measured from Pedro's chassis origin. Lens is measured from the turret pivot.
@@ -33,9 +31,7 @@ public final class TeleOp_TurretTrackingTest extends OpMode {
     public void init() {
         try {
             turret = new Turret(hardwareMap.get(DcMotorEx.class, "turret"),
-                    hardwareMap.tryGet(TouchSensor.class, "turretLeftLimit"),
-                    hardwareMap.tryGet(TouchSensor.class, "turretRightLimit"),
-                    DIRECTION, Turret.ticksPerRevolution(), MIN_DEG, MAX_DEG,
+                    DIRECTION, Turret.ticksPerRevolution(), Turret.MIN_DEGREES, Turret.MAX_DEGREES,
                     PIVOT_FORWARD, PIVOT_LEFT, LENS_FORWARD, LENS_RIGHT);
             follower = Constants.create(hardwareMap);
             cameraReady = camera.initSafely(hardwareMap, ShotConfig.APRILTAG_PIPELINE);
