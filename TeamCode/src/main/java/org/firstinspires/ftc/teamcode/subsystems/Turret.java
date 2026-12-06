@@ -10,7 +10,6 @@ import org.firstinspires.ftc.robotcore.external.navigation.Position;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
-import com.qualcomm.robotcore.hardware.TouchSensor;
 
 import java.util.ArrayDeque;
 import java.util.Deque;
@@ -18,6 +17,7 @@ import java.util.Deque;
 /** A limited-travel turret with a Limelight that rotates with it. Pedro positions are in inches. */
 public final class Turret {
     /** 117 RPM Yellow Jacket and the 64T-to-176T turret reduction. */
+    public static final double MIN_DEGREES = -180, MAX_DEGREES = 180;
     public static final double REAL_TURRET_TICKS_PER_REV = 1425.1 * (176.0 / 64.0);
     private static final double SIM_TURRET_TICKS_PER_REV = 1440.0;
 
@@ -33,7 +33,6 @@ public final class Turret {
     private static final double LEAD_SEC = 0.08;
 
     private final DcMotorEx motor;
-    private final TouchSensor leftLimit, rightLimit;
     private final double ticksPerRad, minAngle, maxAngle, pivotForward, pivotLeft;
     private final double lensForwardMeters, lensRightMeters;
     private final Deque<Sample> history = new ArrayDeque<>();
@@ -49,8 +48,7 @@ public final class Turret {
     private double targetDeg = Double.NaN;
     private String status = "Set the physical zero";
 
-    public Turret(DcMotorEx motor, TouchSensor leftLimit, TouchSensor rightLimit,
-                  DcMotorSimple.Direction direction, double ticksPerRevolution,
+    public Turret(DcMotorEx motor, DcMotorSimple.Direction direction, double ticksPerRevolution,
                   double minDeg, double maxDeg, double pivotForward, double pivotLeft,
                   double lensForward, double lensRight) {
         if (!finite(ticksPerRevolution, minDeg, maxDeg, pivotForward, pivotLeft, lensForward, lensRight)
@@ -59,8 +57,6 @@ public final class Turret {
             throw new IllegalArgumentException("Measure turret ticks and both travel limits first");
         }
         this.motor = motor;
-        this.leftLimit = leftLimit;
-        this.rightLimit = rightLimit;
         this.ticksPerRad = ticksPerRevolution / (2 * Math.PI);
         this.minAngle = Math.toRadians(minDeg);
         this.maxAngle = Math.toRadians(maxDeg);
@@ -77,11 +73,6 @@ public final class Turret {
     /** Call only with the turret physically pointed straight forward. Keeps raw encoder counts intact. */
     public void setForwardZero() {
         stop();
-        if (pressed(leftLimit) || pressed(rightLimit)) {
-            homed = false;
-            status = "Release the travel switches before zeroing";
-            return;
-        }
         zeroTicks = motor.getCurrentPosition();
         motor.setTargetPosition(zeroTicks);
         motor.setMode(DcMotor.RunMode.RUN_TO_POSITION);
@@ -153,16 +144,8 @@ public final class Turret {
         // Crossing the angle wrap there should never command a full turret sweep.
         if (travelLimited && angle > maxAngle - Math.toRadians(15)) target = maxAngle;
         if (travelLimited && angle < minAngle + Math.toRadians(15)) target = minAngle;
-        boolean left = pressed(leftLimit), right = pressed(rightLimit);
         int ticks = (int) Math.max(Math.ceil(minAngle * ticksPerRad),
                 Math.min(Math.floor(maxAngle * ticksPerRad), Math.round(target * ticksPerRad)));
-        int currentTicks = motor.getCurrentPosition() - zeroTicks;
-        if ((left && right) || (left && ticks >= currentTicks) || (right && ticks <= currentTicks)) {
-            stop();
-            travelLimited = true;
-            status = "Travel switch pressed";
-            return;
-        }
         motor.setTargetPosition(zeroTicks + ticks);
         motor.setPower(MAX_POWER);
         targetDeg = Math.toDegrees(ticks / ticksPerRad);
@@ -301,7 +284,6 @@ public final class Turret {
         targetDeg = Double.NaN;
     }
 
-    private static boolean pressed(TouchSensor sensor) { return sensor != null && sensor.isPressed(); }
 
     private static boolean finite(double... values) {
         for (double value : values) if (!Double.isFinite(value)) return false;
