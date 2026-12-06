@@ -55,7 +55,7 @@ public final class Turret {
                   double lensForward, double lensRight) {
         if (!finite(ticksPerRevolution, minDeg, maxDeg, pivotForward, pivotLeft, lensForward, lensRight)
                 || ticksPerRevolution < 1 || ticksPerRevolution > 1e6 || minDeg >= 0 || maxDeg <= 0
-                || maxDeg - minDeg >= 360) {
+                || maxDeg - minDeg > 360) {
             throw new IllegalArgumentException("Measure turret ticks and both travel limits first");
         }
         this.motor = motor;
