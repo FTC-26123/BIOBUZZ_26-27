@@ -1,5 +1,7 @@
 package org.firstinspires.ftc.teamcode.teleop.tests;
 
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
+
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.hardware.Gamepad;
@@ -15,6 +17,7 @@ import org.firstinspires.ftc.teamcode.subsystems.Shooter;
  * Single-controller TeleOp OpMode for solo driver operation.
  * Maps driving, speed switching, intake, shooter flywheel, gate servo, and vision alignment onto Gamepad 1.
  */
+@Disabled
 @TeleOp(name = "OLD One Controller (plain drive, no hold)", group = "Test")
 public class TeleOp_OldOneController extends OpMode {
 

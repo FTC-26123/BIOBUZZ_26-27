@@ -1,5 +1,7 @@
 package org.firstinspires.ftc.teamcode.teleop.tests;
 
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
+
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.util.ElapsedTime;
@@ -30,6 +32,7 @@ import java.util.Locale;
  * </ul>
  * Unsaved changes are thrown away when this OpMode stops.
  */
+@Disabled
 @TeleOp(name = "Shooter Tuner (kS, kV, kP)", group = "Tuning")
 public class TeleOp_ShooterPIDManual extends OpMode {
 

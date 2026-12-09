@@ -1,5 +1,7 @@
 package org.firstinspires.ftc.teamcode.teleop;
 
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
+
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.util.ElapsedTime;
@@ -32,6 +34,7 @@ import java.util.Locale;
  *   <li>Hold Back + Start for 2 s = delete ALL rows</li>
  * </ul>
  */
+@Disabled
 @TeleOp(name = "Shot Table Builder", group = "Setup")
 public class TeleOp_ShotTableBuilder extends OpMode {
 

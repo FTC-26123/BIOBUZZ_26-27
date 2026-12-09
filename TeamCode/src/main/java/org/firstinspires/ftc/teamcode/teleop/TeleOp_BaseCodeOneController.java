@@ -6,7 +6,6 @@ import com.qualcomm.robotcore.util.ElapsedTime;
 
 import org.firstinspires.ftc.teamcode.subsystems.AprilTagAlignment;
 import org.firstinspires.ftc.teamcode.subsystems.AutoShot;
-import org.firstinspires.ftc.teamcode.subsystems.FlowerArm;
 import org.firstinspires.ftc.teamcode.subsystems.Intake;
 import org.firstinspires.ftc.teamcode.subsystems.Leds;
 import org.firstinspires.ftc.teamcode.subsystems.MatchTime;
@@ -34,8 +33,6 @@ public abstract class TeleOp_BaseCodeOneController extends OpMode {
     public AprilTagAlignment aprilTagAlignment = new AprilTagAlignment();
     /** Camera aiming + distance-based shot speed. Does nothing until ShotConfig.AUTO_SHOT_ENABLED is true. */
     public AutoShot autoShot = new AutoShot();
-    /** Servo arm for the flower bed. Does nothing until FlowerArm.ENABLED is true. */
-    public FlowerArm flowerArm = new FlowerArm();
     /** Blinkin status lights ("led"). Colour meanings are listed in Leds.java. */
     public Leds leds = new Leds();
 
@@ -49,7 +46,6 @@ public abstract class TeleOp_BaseCodeOneController extends OpMode {
         autoShot.lockAlliance(blueAlliance());
         driveTrain.init(hardwareMap, aprilTagAlignment);
         intake.init(hardwareMap);
-        flowerArm.init(hardwareMap);   // does not move the arm
         leds.init(hardwareMap);        // does nothing if the Blinkin is missing
         shooter.init(hardwareMap, intake);
         driveTrain.enablePositionHold(hardwareMap);
@@ -61,7 +57,7 @@ public abstract class TeleOp_BaseCodeOneController extends OpMode {
     @Override
     public void init_loop() {
         autoShot.selectAlliance(gamepad1, telemetry);
-        leds.showInit(autoShot, flowerArm, TeleOpRuntime.seconds());
+        leds.showInit(autoShot, TeleOpRuntime.seconds());
         leds.addTelemetry(telemetry);
         telemetry.update();
     }
@@ -105,9 +101,7 @@ public abstract class TeleOp_BaseCodeOneController extends OpMode {
         handleManualShootingControl(gamepad1);
         handleShooterSpeedControl();
         shooter.update();
-        handleFlowerArm();
-        flowerArm.update();   // stops the arm at its touch sensors (must run every loop)
-        leds.showTeleOp(autoShot, shooter, intake, flowerArm, aim, TeleOpRuntime.seconds());
+        leds.showTeleOp(autoShot, shooter, intake, aim, TeleOpRuntime.seconds());
 
         // ---------------- Telemetry Status Output ----------------
         telemetry.addData("Robot Speed Multiplier G1 Dpad Right", driveTrain.getSpeedMultiplier());
@@ -119,7 +113,6 @@ public abstract class TeleOp_BaseCodeOneController extends OpMode {
         telemetry.addData("Flywheel", "%.0f of %.0f ticks/s  %s", shooter.getLastSpeed(),
                 shooter.getTargetLaunchPower(), shooter.isReady() ? "READY" : shooter.isRunning() ? "..." : "off");
         if (intake.isJammed()) telemetry.addLine("!! FEED JAMMED - eject with Back, then fire again !!");
-        flowerArm.addTelemetry(telemetry, "G1 Dpad Left toggles");
         autoShot.addTelemetry(telemetry);
 
         telemetry.addData("Runtime:", TeleOpRuntime.seconds());
@@ -131,7 +124,6 @@ public abstract class TeleOp_BaseCodeOneController extends OpMode {
     @Override
     public void stop() {
         driveTrain.stop();
-        flowerArm.stop();
         autoShot.stop();
     }
 
@@ -191,18 +183,6 @@ public abstract class TeleOp_BaseCodeOneController extends OpMode {
     private void handleDrivetrainDpadSpeedSwitching(Gamepad gamepad1) {
         if (gamepad1.dpadRightWasPressed()) {
             driveTrain.switchSpeed();
-        }
-    }
-
-    /**
-     * FLOWER ARM. Dpad Left switches the arm between DOWN (then drive into the flower bed with the intake
-     * running) and UP. A and B are the speed trim in this OpMode, so the arm is a single toggle button here.
-     *
-     * TO CHANGE THE BUTTON: edit the one line below, e.g. gamepad1.guideWasPressed().
-     */
-    private void handleFlowerArm() {
-        if (gamepad1.dpadLeftWasPressed()) {
-            flowerArm.toggle();
         }
     }
 

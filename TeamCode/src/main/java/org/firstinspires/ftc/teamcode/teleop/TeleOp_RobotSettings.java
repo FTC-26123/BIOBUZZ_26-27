@@ -4,7 +4,6 @@ import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
-import org.firstinspires.ftc.teamcode.subsystems.FlowerArm;
 import org.firstinspires.ftc.teamcode.subsystems.RobotSettings;
 import org.firstinspires.ftc.teamcode.subsystems.RobotSettings.Setting;
 import org.firstinspires.ftc.teamcode.subsystems.SettingsMenu;
@@ -24,8 +23,6 @@ import java.util.Locale;
  *   <li>X = put this setting back to the code default</li>
  *   <li>Hold Back + Start for 2 s = put EVERY setting back to the code defaults</li>
  * </ul>
- * After Play, while 'Up position' or 'Down position' of the flower arm is selected, the arm servo moves to that
- * value as you change it, so the two positions can be found right here.
  */
 @TeleOp(name = "Robot Settings (edit + save)", group = "Setup")
 public class TeleOp_RobotSettings extends OpMode {
@@ -55,8 +52,6 @@ public class TeleOp_RobotSettings extends OpMode {
         menu.handle(gamepad1);
         Setting s = menu.selected();
 
-        boolean armSetting = s.group.equals("Flower arm");
-
         // Reset everything: hold Back + Start for 2 seconds.
         boolean both = gamepad1.back && gamepad1.start;
         if (both && !resetAllHeld) { resetAllTimer.reset(); resetAllDone = false; }
@@ -73,9 +68,6 @@ public class TeleOp_RobotSettings extends OpMode {
         }
 
         menu.show(telemetry);
-        if (armSetting) {
-            telemetry.addLine("Test and tune the arm with the \"Flower Arm Test\" OpMode.");
-        }
         telemetry.addLine("* = changed from code.  " + menu.message());
         telemetry.update();
     }

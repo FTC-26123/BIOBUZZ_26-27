@@ -39,6 +39,11 @@ public class AutoShot {
     private boolean aimHeld = false;
     private boolean permit = true;
     private String cameraProblem = "";
+    /** true = never set the flywheel speed (the Two Driver Shot Builder sets it itself while searching). */
+    private boolean speedLocked = false;
+
+    /** Stops (true) or allows (false) the distance-based speed. Aiming and the aim gate keep working. */
+    public void setSpeedLocked(boolean locked) { speedLocked = locked; }
 
     public void init(HardwareMap hardwareMap, Limelight limelight, AprilTagAlignment alignment, Shooter shooter,
                      ElapsedTime clock) {
@@ -127,7 +132,7 @@ public class AutoShot {
         tracker.update(limelight.getLastResult(), blue, clock.seconds());
 
         // ---- shot speed from distance
-        if (ShotConfig.AUTO_SPEED_ENABLED && ShotModel.available(table) && tracker.isVisible()
+        if (!speedLocked && ShotConfig.AUTO_SPEED_ENABLED && ShotModel.available(table) && tracker.isVisible()
                 && tracker.hasDistance() && (aimHeld || shooter.isAutoTarget())) {
             double raw = autoSpeed();
             if (!Double.isNaN(raw)) {

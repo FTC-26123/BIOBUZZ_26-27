@@ -1,5 +1,7 @@
 package org.firstinspires.ftc.teamcode.teleop;
 
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
+
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.util.ElapsedTime;
@@ -33,9 +35,10 @@ import java.util.Locale;
  *       left stick button = clear the hold's peak-push number.</li>
  *   <li>TUNE mode: the settings menu. LB/RB = group, Dpad Up/Down = pick, Dpad Right/Left = change,
  *       A/B = step size, X = code default. Changes apply immediately (shooter PIDF, speeds, gate, intake,
- *       aim, aim point, shot model, position hold). Autonomous and flower arm settings apply next run.</li>
+ *       aim, aim point, shot model, position hold). Autonomous settings apply next run.</li>
  * </ul>
  */
+@Disabled
 @TeleOp(name = "Tune Everything (drive + shoot + settings)", group = "Setup")
 public class TeleOp_TuneEverything extends OpMode {
 

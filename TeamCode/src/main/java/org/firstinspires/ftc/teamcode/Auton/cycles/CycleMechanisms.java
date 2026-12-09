@@ -23,7 +23,7 @@ public final class CycleMechanisms {
     public CycleMechanisms(HardwareMap hw) {
         flywheel=hw.get(DcMotorEx.class,"shooter"); intake=hw.get(DcMotorEx.class,"intake");
         intakeSubsystem.init(hw);
-        flywheel.setDirection(DcMotorSimple.Direction.FORWARD);
+        flywheel.setDirection(org.firstinspires.ftc.teamcode.subsystems.MotorDirections.shooter());
         flywheel.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
         stop();
     }

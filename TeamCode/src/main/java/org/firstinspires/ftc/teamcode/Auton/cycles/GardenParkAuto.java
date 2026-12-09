@@ -38,7 +38,7 @@ public abstract class GardenParkAuto extends OpMode {
         fireIndex=0;while(route.stages.get(fireIndex).action()!=CycleRoute.Action.FIRE)fireIndex++;
         follower=org.firstinspires.ftc.teamcode.pedro.Constants.create(hardwareMap);
         pinpoint=hardwareMap.get(GoBildaPinpointDriver.class,"pinpoint");
-        intake.init(hardwareMap);shooter.init(hardwareMap,intake);mechanismsReady=true;
+        intake.init(hardwareMap);shooter.init(hardwareMap,intake);shooter.setMinimumBetweenBallsSeconds(org.firstinspires.ftc.teamcode.Auton.AutoConfig.BETWEEN_BALLS_SEC);mechanismsReady=true;
         intakeEncoder=hardwareMap.get(DcMotorEx.class,"intake");
         shooter.stop();intake.stop();follower.setPose(route.initial);follower.update();
         telemetry.addLine("Four pollen preloads; collect ONLY our alliance garden, then park.");
@@ -83,7 +83,7 @@ public abstract class GardenParkAuto extends OpMode {
     private void beginShooting(){
         if(timer.seconds()+1.8+route.parkReserve(follower.pose())>29.5){park("Insufficient shooting and parking time");return;}
         state=State.SHOOT;correcting=false;phaseStarted=timer.seconds();counter=new PreloadShotCounter();
-        follower.hold(stage().pose());shooter.start(); // Existing default 1500 ticks/s, existing feeder logic.
+        follower.hold(stage().pose());shooter.setAutoTarget(org.firstinspires.ftc.teamcode.Auton.AutoConfig.AUTO_SHOOTER_SPEED);shooter.start(); // 1400 from the shot mark, existing feeder logic.
     }
     private void park(String why){
         shooter.stop();intake.stop();result=why;state=State.PARK;

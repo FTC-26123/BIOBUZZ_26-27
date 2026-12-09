@@ -33,7 +33,7 @@ public abstract class DelayedBasketTwoAuto extends OpMode {
         route=new DelayedBasketTwoRoute(blueAlliance());
         follower=org.firstinspires.ftc.teamcode.pedro.Constants.create(hardwareMap);
         pinpoint=hardwareMap.get(GoBildaPinpointDriver.class,"pinpoint");
-        intake.init(hardwareMap);shooter.init(hardwareMap,intake);mechanismsReady=true;
+        intake.init(hardwareMap);shooter.init(hardwareMap,intake);shooter.setMinimumBetweenBallsSeconds(org.firstinspires.ftc.teamcode.Auton.AutoConfig.BETWEEN_BALLS_SEC);mechanismsReady=true;
         intakeEncoder=hardwareMap.get(DcMotorEx.class,"intake");
         shooter.stop();intake.stop();follower.setPose(route.initial);follower.update();
         telemetry.addLine("BASKET 2 WALL START: load four pollen. Teammate must raise Basket 2 before 15 s.");
@@ -45,7 +45,7 @@ public abstract class DelayedBasketTwoAuto extends OpMode {
     @Override public void start(){
         timer.reset();counter=new PreloadShotCounter();stableSince=firstFeedAt=-1;
         state=State.DRIVE;result="Aiming for Basket 2";parkingReason="None";
-        shooter.start();waypoints=route.approachLegs(follower.pose()).iterator();nextWaypoint();
+        shooter.setAutoTarget(org.firstinspires.ftc.teamcode.Auton.AutoConfig.AUTO_SHOOTER_SPEED);shooter.start();waypoints=route.approachLegs(follower.pose()).iterator();nextWaypoint();
     }
     private void nextWaypoint(){
         AutoPaths.Leg leg=waypoints.next().from(follower.pose());target=leg.end;follower.follow(leg.path());

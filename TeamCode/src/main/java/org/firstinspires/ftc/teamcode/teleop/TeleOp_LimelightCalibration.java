@@ -1,5 +1,7 @@
 package org.firstinspires.ftc.teamcode.teleop;
 
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
+
 import com.qualcomm.hardware.limelightvision.LLResult;
 import com.qualcomm.hardware.limelightvision.LLResultTypes;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
@@ -32,6 +34,7 @@ import java.util.Locale;
  * </pre>
  * The robot does not move. Nothing is saved until START.
  */
+@Disabled
 @TeleOp(name = "Limelight Calibration (pitch + forward)", group = "Setup")
 public class TeleOp_LimelightCalibration extends OpMode {
     private static final int FRAMES = 30;

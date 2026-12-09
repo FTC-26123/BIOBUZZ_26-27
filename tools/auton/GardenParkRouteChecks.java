@@ -49,7 +49,7 @@ public final class GardenParkRouteChecks {
             for(CycleRoute.Stage stage:route.stages){
                 if(stage.action()==CycleRoute.Action.FIRE){fire++;check(stage.count()==4,"four per batch");}
                 if(stage.action()==CycleRoute.Action.SWEEP)sweeps++;
-                check(stage.action()!=CycleRoute.Action.FLOWER_COLLECT&&stage.action()!=CycleRoute.Action.VISION_COLLECT,"no flowers or vision");
+                check(stage.action()!=CycleRoute.Action.VISION_COLLECT,"no vision");
                 check(stage.pose().x()*.0254*(route.blue?-1:1)<0&&stage.pose().y()*.0254*(route.blue?-1:1)<-.9,"no opponent garden or far-basket target");
                 List<Pose> path=FrameClearance.path(previous,stage.pose(),route.blue);
                 verify(previous,path,route.blue);

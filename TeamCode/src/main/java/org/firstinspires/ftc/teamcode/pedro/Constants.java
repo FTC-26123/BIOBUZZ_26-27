@@ -14,6 +14,7 @@ import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 
 import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
+import org.firstinspires.ftc.teamcode.subsystems.MotorDirections;
 
 public class Constants {
     public static MecanumConfig drivetrainConfig = new MecanumConfig(c -> {
@@ -60,7 +61,7 @@ public class Constants {
     public static Follower createTeleOpHold(HardwareMap h) {
         org.firstinspires.ftc.teamcode.subsystems.BulkReads.enable(h);
         return new Follower(new PinpointLocalizer(h, localizerConfig),
-                new Mecanum(h, drivetrainConfig), new Foresight(holdConfig(TELEOP_HOLD_STIFFNESS)));
+                new Mecanum(h, drivetrain()), new Foresight(holdConfig(TELEOP_HOLD_STIFFNESS)));
     }
 
     /** Team-provided hardware tuning, shared by autonomous and the TeleOp hold. */
@@ -84,9 +85,21 @@ public class Constants {
         c.naturalStrafeDeceleration.set(58.541903035672625);
     }
 
+    /**
+     * {@link #drivetrainConfig} with the motor directions from Robot Settings > Motor directions. Use this, not
+     * the field, when building a Mecanum.
+     */
+    public static MecanumConfig drivetrain() {
+        drivetrainConfig.frontLeftDirection.set(MotorDirections.frontLeft());
+        drivetrainConfig.frontRightDirection.set(MotorDirections.frontRight());
+        drivetrainConfig.backLeftDirection.set(MotorDirections.backLeft());
+        drivetrainConfig.backRightDirection.set(MotorDirections.backRight());
+        return drivetrainConfig;
+    }
+
     public static Follower create(HardwareMap h) {
         org.firstinspires.ftc.teamcode.subsystems.BulkReads.enable(h);
         return new Follower(new PinpointLocalizer(h, localizerConfig),
-                new Mecanum(h, drivetrainConfig), new Foresight(foresightConfig));
+                new Mecanum(h, drivetrain()), new Foresight(foresightConfig));
     }
 }

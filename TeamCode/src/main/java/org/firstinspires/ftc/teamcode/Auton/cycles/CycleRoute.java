@@ -37,10 +37,11 @@ public final class CycleRoute {
             return alliancePose(blue, -1.55, TEAMMATE_PARK_Y_METERS, 90);
         }
     }
-    public enum Lineup { LEGACY, SOLO, PARTNER, BASKET_ONE_TEAM, BASKET_TWO_TEAM,
+    public enum Lineup { LEGACY, PARTNER, BASKET_ONE_TEAM, BASKET_TWO_TEAM,
         FOUR_PARK, FOUR_RECOVER_TEAM, GARDEN_MOVING }
-    public enum Action { MOVE, COLLECT, FLOWER_COLLECT, FIRE, BONUS_FIRE, WAIT_TIP, VISION_COLLECT, VISION_NECTAR, SWEEP, GARDEN_STRAFE, ROLL_NEAR, ROLL_FAR, PARK }
-    public enum Strategy { FLOWERS, TIPPED_POLLEN, ADAPTIVE_ALL, RUSH_TIPS, NO_FLOWERS }
+    public enum Action { MOVE, COLLECT, FIRE, BONUS_FIRE, WAIT_TIP, VISION_COLLECT, VISION_NECTAR, SWEEP, GARDEN_STRAFE, ROLL_NEAR, ROLL_FAR, PARK }
+    /** Flowers are no longer used: every route skips them. */
+    public enum Strategy { NO_FLOWERS }
     public static final class Stage {
         private final String name;
         private final Pose pose;
@@ -71,7 +72,7 @@ public final class CycleRoute {
     public int basketReloadIndex;
     public final List<Stage> stages = new ArrayList<>();
     public CycleRoute(Start start) {
-        this(start,Strategy.FLOWERS);
+        this(start,Strategy.NO_FLOWERS);
     }
     public CycleRoute(Start start,Strategy strategy) {
         this(start,strategy,Lineup.LEGACY);
@@ -105,61 +106,9 @@ public final class CycleRoute {
             return;
         }
         park=partnerOpener()?pose(-.36,-1.48,90)
-            :rushStyle()?start.loadingZone():pose(-1.42,strategy==Strategy.ADAPTIVE_ALL?.56:.9144,180);
+            :start.loadingZone();
         if(lineup==Lineup.PARTNER){partner(startX);return;}
-        if(lineup==Lineup.SOLO){rush(startX);return;}
-        if(strategy==Strategy.RUSH_TIPS){rush(startX);return;}
-        if(strategy==Strategy.NO_FLOWERS){noFlowers();return;}
-        add("Preload launch",-.32385,-1.55,90,Action.FIRE,3,6);
-        add("Back away from launch",-.32385,-1.30,90,Action.MOVE,0,3);
-        if(strategy!=Strategy.TIPPED_POLLEN) {
-            add("Alliance-side flower",-1.415,-.5942,180,Action.FLOWER_COLLECT,4,5);
-            add("Outside support lane",-1.13,-.5942,90,Action.MOVE,0,3);
-        } else {
-            add("Wait for first tip and falling pollen",-.32385,-1.30,90,Action.WAIT_TIP,0,2.5);
-            add("Collect first released batch",-.32385,-1.30,90,Action.VISION_COLLECT,1,3);
-            add("Retreat from hive",-.32385,-1.15,90,Action.MOVE,0,3);
-            add("Avoid uncollected spill",-.95,-1.0,90,Action.MOVE,0,3);
-        }
-        add("Alliance-side crossing",strategy!=Strategy.TIPPED_POLLEN?-1.13:-.95,.98,90,Action.MOVE,0,5);
-        add("Far launch approach",-.40,1.15,-90,Action.MOVE,0,4);
-        add("Opposite-cell batch 1",-1.10,1.43,-53,Action.FIRE,4,7);
-        add("Back away from far launch",-.40,1.30,-90,Action.MOVE,0,3);
-        if(strategy==Strategy.TIPPED_POLLEN) {
-            add("Align return corridor",-.26,1.0,-90,Action.MOVE,0,3);
-            add("Look down into first spill",-.26,.15,-90,Action.MOVE,0,3);
-            add("Recover corridor pollen",-.26,.15,-90,Action.VISION_COLLECT,1,2);
-            add("Return to first spill",-.26,-.95,-90,Action.MOVE,0,4);
-            add("Clear center line before turning",-.40,-1.10,-90,Action.MOVE,0,2);
-            add("Turn clear of frame",-.40,-1.25,90,Action.MOVE,0,3);
-            // Back up far enough for nearby settled nectar to clear the lower image edge.
-            add("Wider spill scan",-.60,-1.48,90,Action.MOVE,0,3);
-            add("Collect remaining released pollen",-.60,-1.48,90,Action.VISION_COLLECT,1,2.5);
-            add("Leave spill",-.32385,-1.15,90,Action.MOVE,0,3);
-            add("Align corridor again",-.26,-.95,90,Action.MOVE,0,3);
-            add("Last alliance crossing",-.26,1.0,90,Action.MOVE,0,4);
-            add("Clear center line for far turn",-.40,1.10,90,Action.MOVE,0,2);
-        } else {
-            add("Clear far flower before turn",-.5942,1.10,-90,Action.MOVE,0,3);
-            add("Face far flower",-.5942,1.10,90,Action.MOVE,0,3);
-            add("Far flower",-.5942,1.415,90,Action.FLOWER_COLLECT,4,5);
-            add("Back clear of far flower",-.5942,1.10,90,Action.MOVE,0,3);
-        }
-        add("Return launch approach",-.40,1.30,-90,Action.MOVE,0,3);
-        add("Opposite-cell batch 2",-1.10,1.43,-53,Action.FIRE,strategy!=Strategy.TIPPED_POLLEN?4:2,7);
-        bonusIndex=stages.size();
-        if(strategy==Strategy.ADAPTIVE_ALL){
-            add("Leave far shot",-.25,1.15,-90,Action.MOVE,0,3);
-            add("Outside return lane",-1.13,.98,-90,Action.MOVE,0,3);
-            add("Return toward garden",-1.13,-1.20,180,Action.MOVE,0,4);
-            add("View preplaced garden pollen",-1.05,-1.564259,180,Action.MOVE,0,3);
-            add("Vision-guided garden sweep",-1.50,-1.564259,180,Action.SWEEP,4,3);
-            add("Clear garden wall",-1.30,-1.15,180,Action.MOVE,0,3);
-            add("Diagonal shot to free capacity",-1.30,-1.30,Math.toDegrees(Math.atan2(1.30-.392176,1.30-.32385)),Action.BONUS_FIRE,1,4);
-            add("Face remaining flower",-1.15,-.90,180,Action.MOVE,0,3);
-            add("Collect remaining near flower",-1.415,-.5942,180,Action.FLOWER_COLLECT,1,4);
-        }
-        // Park as soon as the planned scoring is complete. No empty third-flower detour.
+        noFlowers();
     }
     private void transit(String name,boolean near,int count){
         double x=-1.13, y=near?-.85:.85; // 86-degree reachable outer intake approach.
@@ -167,29 +116,7 @@ public final class CycleRoute {
         double limit=basketTeam()?30:lineup==Lineup.PARTNER?9.5:7.5;
         stages.add(new Stage(name,pose(x,y,h),near?Action.ROLL_NEAR:Action.ROLL_FAR,count,limit,false));
     }
-    private void rush(double startX){
-        add("Clear starting wall",startX,-1.43,90,Action.MOVE,0,2);
-        transit("Shoot preloads en route to near flower",true,3);
-        add("Near flower",-1.415,-.5942,180,Action.FLOWER_COLLECT,3,4);
-        transit("Shoot while crossing to far flower",false,4);
-        add("Far flower",-.5942,1.415,90,Action.FLOWER_COLLECT,4,4);
-        transit("Shoot while returning to near flower",false,4);
-        add("Remaining near flower",-1.415,-.5942,180,Action.FLOWER_COLLECT,1,3);
-        add("Face garden before third-tip pickup",-1.10,-1.35,210,Action.MOVE,0,2);
-        add("Garden pollen for third tip",-1.50,-1.564259,180,Action.SWEEP,3,2.5);
-        transit("Shoot garden batch en route to cleanup",true,4);
-        add("Face remaining garden safely",-1.40,-1.43,180,Action.MOVE,0,2);
-        add("Garden cleanup before final cycle",-1.50,-1.575,180,Action.COLLECT,0,2);
-        double spillScanX=avoidFrame()?-1.13:-.60;
-        double spillScanHeading=avoidFrame()?0:270;
-        add("View first spill",spillScanX,-.78,spillScanHeading,Action.MOVE,0,3);
-        add("Recycle released pollen",spillScanX,-.78,spillScanHeading,Action.VISION_COLLECT,1,2);
-        transit("Complete third tip en route to parking",true,4);
-        bonusIndex=stages.size();
-        add("View teleop pickup diagonally",-1.10,-1.35,210,Action.MOVE,0,3);
-        add("Collect teleop preload",-1.50,-1.564259,180,Action.SWEEP,0,2.0);
-    }
-    public boolean rushStyle(){return strategy==Strategy.RUSH_TIPS||strategy==Strategy.NO_FLOWERS;}
+    public boolean rushStyle(){return true;}
     public boolean floorOnly(){return lineup==Lineup.FOUR_PARK||lineup==Lineup.FOUR_RECOVER_TEAM;}
     public boolean gardenMoving(){return lineup==Lineup.GARDEN_MOVING;}
 
@@ -242,7 +169,7 @@ public final class CycleRoute {
     }
 
     public boolean avoidFrame(){
-        return lineup!=Lineup.LEGACY||strategy==Strategy.NO_FLOWERS;
+        return true;
     }
 
     private void basketTeamRoute(){
@@ -260,8 +187,6 @@ public final class CycleRoute {
         if(near){
             add("View local garden pollen",-1.10,-1.35,210,Action.MOVE,0,3);
             add("Collect local garden fallback",-1.50,-1.564259,180,Action.SWEEP,4,3);
-        }else{
-            add("Collect local pot fallback",-.5942,1.415,90,Action.FLOWER_COLLECT,4,4);
         }
         basketReloadIndex=stages.size();
         transit("Score recovered pollen in "+basket,near,4);
@@ -330,7 +255,7 @@ public final class CycleRoute {
         for(Pose to:parkingPath(current)){inches+=Math.hypot(to.x()-from.x(),to.y()-from.y());from=to;}
         // Include braking the fast pass, turning, and settling inside the loading zone.
         if(basketTeam()||floorOnly()||gardenMoving())return 1.90+inches*.0254/1.20;
-        return rushStyle()?1.15+inches*.0254/1.20:strategy==Strategy.ADAPTIVE_ALL?1.45+inches*.0254/1.20:1.05+inches*.0254/.85;
+        return 1.15+inches*.0254/1.20;
     }
     private Pose pose(double x,double y,double heading) {
         return alliancePose(blue, x, y, heading);

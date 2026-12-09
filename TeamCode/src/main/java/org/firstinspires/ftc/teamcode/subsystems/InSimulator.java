@@ -3,7 +3,7 @@ package org.firstinspires.ftc.teamcode.subsystems;
 /**
  * Tells the code whether it is running inside the BIOBUZZ desktop simulator instead of on the robot.
  *
- * <p>Used only to switch on the optional features (camera aiming, flower arm) in the simulator so they can be
+ * <p>Used only to switch on the optional features (camera aiming) in the simulator so they can be
  * tried there before their real-robot switches are turned on. On the real robot {@link #YES} is always false.
  */
 public final class InSimulator {

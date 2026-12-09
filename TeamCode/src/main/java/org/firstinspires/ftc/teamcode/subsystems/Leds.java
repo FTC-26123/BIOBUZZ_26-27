@@ -26,7 +26,6 @@ import org.firstinspires.ftc.robotcore.external.Telemetry;
  *       basket down)</td></tr>
  *   <tr><td>YELLOW</td><td>flywheel spinning up (no basket in view)</td></tr>
  *   <tr><td>LIME</td><td>flywheel at speed (no basket in view / no camera)</td></tr>
- *   <tr><td>VIOLET</td><td>flower arm is down</td></tr>
  *   <tr><td>dim BLUE / RED breathing</td><td>idle (shows the alliance picked)</td></tr>
  * </table>
  * During INIT: alliance colour breathing; it alternates with flashing gold if something is missing (camera...).
@@ -47,7 +46,6 @@ public class Leds {
     public static BlinkinPattern FIRE_NOW = BlinkinPattern.GREEN;
     public static BlinkinPattern SPINNING_UP = BlinkinPattern.YELLOW;
     public static BlinkinPattern FLYWHEEL_READY = BlinkinPattern.LIME;
-    public static BlinkinPattern ARM_DOWN = BlinkinPattern.VIOLET;
     public static BlinkinPattern DONE_OK = BlinkinPattern.RAINBOW_RAINBOW_PALETTE;
 
     private RevBlinkinLedDriver blinkin;
@@ -100,18 +98,17 @@ public class Leds {
 
     /**
      * INIT: alliance colour breathing. If {@code allGood} is false it alternates every half second with the
-     * fault colour, so a missing camera or arm is seen from across the field.
+     * fault colour, so a missing camera is seen from across the field.
      */
     public void showInit(boolean blue, boolean allGood, double nowSec) {
         boolean faultPhase = !allGood && ((long) Math.floor(nowSec * 2)) % 2 == 0;
         set(faultPhase ? FAULT : breath(blue));
     }
 
-    /** TeleOp INIT: alliance from autoShot; flashes gold if a switched-on camera or flower arm was not found. */
-    public void showInit(AutoShot autoShot, FlowerArm flowerArm, double nowSec) {
+    /** TeleOp INIT: alliance from autoShot; flashes gold if a switched-on camera was not found. */
+    public void showInit(AutoShot autoShot, double nowSec) {
         boolean cameraOk = !ShotConfig.AUTO_SHOT_ENABLED || autoShot.isActive();
-        boolean armOk = !FlowerArm.ENABLED || flowerArm.isAvailable();
-        showInit(autoShot.isBlue(), cameraOk && armOk, nowSec);
+        showInit(autoShot.isBlue(), cameraOk, nowSec);
     }
 
     // =====================================================================
@@ -122,11 +119,11 @@ public class Leds {
      * Picks the TeleOp pattern from the robot state. Call once per loop, after autoShot.update() and
      * shooter.update().
      *
-     * @param autoShot  camera aiming (may have no camera; then only the flywheel/arm colours are used)
+     * @param autoShot  camera aiming (may have no camera; then only the flywheel colours are used)
      * @param aimHeld   true while the AIM button is held
      * @param teleOpSec seconds since TeleOp started (for the endgame warning)
      */
-    public void showTeleOp(AutoShot autoShot, Shooter shooter, Intake intake, FlowerArm flowerArm,
+    public void showTeleOp(AutoShot autoShot, Shooter shooter, Intake intake,
                            boolean aimHeld, double teleOpSec) {
         if (blinkin == null) return;
         boolean blue = autoShot.isBlue();
@@ -142,8 +139,6 @@ public class Leds {
             p = heartbeat(blue);   // basket seen, but not from a spot we can shoot from
         } else if (shooter.isRunning()) {
             p = shooter.isReady() ? FLYWHEEL_READY : SPINNING_UP;
-        } else if (flowerArm.isDown()) {
-            p = ARM_DOWN;
         } else {
             p = breath(blue);
         }

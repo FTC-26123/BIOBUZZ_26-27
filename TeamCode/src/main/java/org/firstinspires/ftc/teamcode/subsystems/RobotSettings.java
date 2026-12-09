@@ -133,36 +133,40 @@ public final class RobotSettings {
                 () -> Shooter.PAUSE_BELOW_TARGET, v -> Shooter.PAUSE_BELOW_TARGET = v);
         num(g, "Pause above", 5, 0, 500, "Feed pauses when speed > target + this",
                 () -> Shooter.PAUSE_ABOVE_TARGET, v -> Shooter.PAUSE_ABOVE_TARGET = v);
-        num(g, "Clear reverse s", 0.01, 0, 1, "Reverse windmill+transfer this long before a volley",
-                () -> Shooter.CLEAR_REVERSE_SEC, v -> Shooter.CLEAR_REVERSE_SEC = v);
-        num(g, "Windmill spinup s", 0.01, 0, 1, "Windmill head start before the first ball",
-                () -> Shooter.WINDMILL_SPINUP_SEC, v -> Shooter.WINDMILL_SPINUP_SEC = v);
-        num(g, "Windmill resume s", 0.01, 0, 1, "Windmill head start between balls (raise if it stalls on balls 2-4)",
-                () -> Shooter.WINDMILL_RESUME_SEC, v -> Shooter.WINDMILL_RESUME_SEC = v);
+        num(g, "First ball settle s", 0.05, 0, 2, "First ball waits until the flywheel has held speed this long",
+                () -> Shooter.FIRST_BALL_SETTLE_SEC, v -> Shooter.FIRST_BALL_SETTLE_SEC = v);
+        num(g, "First ball extra speed", 5, -200, 200, "Added to the FIRST ball only. + if ball 1 is short, - if long",
+                () -> Shooter.FIRST_BALL_EXTRA_SPEED, v -> Shooter.FIRST_BALL_EXTRA_SPEED = v);
 
         // ---------------- Intake ----------------
         g = "Intake";
         num(g, "Transfer intake pwr", 0.05, 0, 1, "Transfer power while intaking. 0 = off",
                 () -> Intake.TRANSFER_INTAKE_POWER, v -> Intake.TRANSFER_INTAKE_POWER = v);
-        // Windmill = 312 RPM motor. It always FEEDS at full power; these are its slow reverse speeds (0-312 RPM).
-        num(g, "Windmill intake rev RPM", 5, 0, 312, "Windmill reverse while intaking (312 RPM motor)",
-                () -> Intake.WINDMILL_INTAKE_REVERSE_RPM, v -> Intake.WINDMILL_INTAKE_REVERSE_RPM = v);
-        num(g, "Windmill hold rev RPM", 5, 0, 312, "Windmill reverse between shots. 0 = brake. Reversing can push balls out",
-                () -> Intake.WINDMILL_HOLD_REVERSE_RPM, v -> Intake.WINDMILL_HOLD_REVERSE_RPM = v);
         num(g, "Transfer hold pwr", 0.05, 0, 1, "Transfer power between shots (0 = stopped)",
                 () -> Intake.TRANSFER_HOLD_POWER, v -> Intake.TRANSFER_HOLD_POWER = v);
         num(g, "Transfer amp limit", 0.5, 0, 20, "Transfer stops briefly above this current. 0 = off",
                 () -> Intake.TRANSFER_CURRENT_LIMIT_AMPS, v -> Intake.TRANSFER_CURRENT_LIMIT_AMPS = v);
-        num(g, "Pause below frac", 0.05, 0, 1, "Transfer waits when the windmill is below this fraction of speed",
-                () -> Intake.TRANSFER_PAUSE_BELOW, v -> Intake.TRANSFER_PAUSE_BELOW = v);
-        num(g, "Resume above frac", 0.05, 0, 1, "...and resumes above this fraction",
-                () -> Intake.TRANSFER_RESUME_ABOVE, v -> Intake.TRANSFER_RESUME_ABOVE = v);
-        num(g, "Unjam after s", 0.05, 0, 3, "Back up after the windmill is bogged this long. 0 = off",
-                () -> Intake.UNJAM_AFTER_SEC, v -> Intake.UNJAM_AFTER_SEC = v);
-        num(g, "Unjam reverse s", 0.02, 0, 1, "How long each back-up lasts",
-                () -> Intake.UNJAM_REVERSE_SEC, v -> Intake.UNJAM_REVERSE_SEC = v);
-        integer(g, "Unjam tries", 0, 10, "Back-ups in a row before showing FEED JAMMED",
-                () -> Intake.UNJAM_MAX_TRIES, v -> Intake.UNJAM_MAX_TRIES = (int) v);
+
+        // ---------------- Motor directions (ON = REVERSE) ----------------
+        g = "Motor directions";
+        bool(g, "Front left reversed", "Drive motor frontLeftMotor. Flip if the wheel spins backwards",
+                () -> MotorDirections.FRONT_LEFT_REVERSED, v -> MotorDirections.FRONT_LEFT_REVERSED = v);
+        bool(g, "Front right reversed", "Drive motor frontRightMotor",
+                () -> MotorDirections.FRONT_RIGHT_REVERSED, v -> MotorDirections.FRONT_RIGHT_REVERSED = v);
+        bool(g, "Back left reversed", "Drive motor backLeftMotor",
+                () -> MotorDirections.BACK_LEFT_REVERSED, v -> MotorDirections.BACK_LEFT_REVERSED = v);
+        bool(g, "Back right reversed", "Drive motor backRightMotor",
+                () -> MotorDirections.BACK_RIGHT_REVERSED, v -> MotorDirections.BACK_RIGHT_REVERSED = v);
+        bool(g, "Intake reversed", "Intake roller motor. Flip if the intake pushes balls out",
+                () -> MotorDirections.INTAKE_REVERSED, v -> MotorDirections.INTAKE_REVERSED = v);
+        bool(g, "Transfer reversed", "Transfer motor. Flip if it pushes balls away from the shooter",
+                () -> MotorDirections.TRANSFER_REVERSED, v -> MotorDirections.TRANSFER_REVERSED = v);
+        bool(g, "Windmill reversed", "Windmill servo. Flip if it feeds the wrong way",
+                () -> MotorDirections.WINDMILL_REVERSED, v -> MotorDirections.WINDMILL_REVERSED = v);
+        bool(g, "Shooter reversed", "Flywheel motor. Flip if balls go backwards",
+                () -> MotorDirections.SHOOTER_REVERSED, v -> MotorDirections.SHOOTER_REVERSED = v);
+        bool(g, "Turret reversed", "Turret servo. Flip if it turns away from the basket",
+                () -> MotorDirections.TURRET_REVERSED, v -> MotorDirections.TURRET_REVERSED = v);
 
         // ---------------- Match ----------------
         g = "Match";
@@ -174,21 +178,6 @@ public final class RobotSettings {
                 () -> MatchTime.FIRST_WARNING_LEFT_SEC, v -> MatchTime.FIRST_WARNING_LEFT_SEC = v);
         num(g, "Last warning s left", 1, -1, 60, "Fast white LED strobe (auto + TeleOp), -1 = off",
                 () -> MatchTime.LAST_WARNING_LEFT_SEC, v -> MatchTime.LAST_WARNING_LEFT_SEC = v);
-
-        // ---------------- Flower arm ----------------
-        g = "Flower arm";
-        bool(g, "Enabled", "Master switch for the flower arm servo (TeleOp and auto)",
-                () -> FlowerArm.ENABLED, v -> FlowerArm.ENABLED = v);
-        num(g, "Up direction", 2, -1, 1, "+1 or -1: servo direction that moves the arm UP (flip if up goes down)",
-                () -> FlowerArm.DIRECTION, v -> FlowerArm.DIRECTION = v >= 0 ? 1 : -1);
-        num(g, "Up power", 0.05, 0.05, FlowerArm.MAX_SAFE_POWER, "Continuous servo speed going up (stops at touchUp)",
-                () -> FlowerArm.UP_POWER, v -> FlowerArm.UP_POWER = v);
-        num(g, "Down power", 0.05, 0.05, FlowerArm.MAX_SAFE_POWER, "Continuous servo speed going down (stops at touchDown)",
-                () -> FlowerArm.DOWN_POWER, v -> FlowerArm.DOWN_POWER = v);
-        num(g, "Max run s", 0.5, 1, 10, "Keeps going until its switch; stops (fault) after this long (default 5)",
-                () -> FlowerArm.MAX_TRAVEL_SEC, v -> FlowerArm.MAX_TRAVEL_SEC = v);
-        num(g, "Hold power", 0.02, 0, 0.2, "Gentle push into the switch while resting (0 = off)",
-                () -> FlowerArm.HOLD_POWER, v -> FlowerArm.HOLD_POWER = v);
 
         // ---------------- Camera ----------------
         g = "Camera";
@@ -278,42 +267,20 @@ public final class RobotSettings {
         g = "Auto assumptions";
         bool(g, "Swap start walls", "ON = UP side starts at the Basket 2 wall mark",
                 () -> AutoConfig.SWAP_START_WALLS, v -> AutoConfig.SWAP_START_WALLS = v);
-        integer(g, "Flower for B1 start", 1, 2, "Flower used after a Basket 1 start",
-                () -> AutoConfig.FLOWER_FOR_BASKET1_START, v -> AutoConfig.FLOWER_FOR_BASKET1_START = (int) v);
-        integer(g, "Flower for B2 start", 1, 2, "Flower used after a Basket 2 start",
-                () -> AutoConfig.FLOWER_FOR_BASKET2_START, v -> AutoConfig.FLOWER_FOR_BASKET2_START = (int) v);
-        bool(g, "Flower back first", "ON = robot reverses into the flower",
-                () -> AutoConfig.FLOWER_DRIVE_IN_BACKWARDS, v -> AutoConfig.FLOWER_DRIVE_IN_BACKWARDS = v);
-        bool(g, "Arm down before in", "OFF = lower the arm once against the flower",
-                () -> AutoConfig.FLOWER_ARM_DOWN_BEFORE_DRIVE_IN, v -> AutoConfig.FLOWER_ARM_DOWN_BEFORE_DRIVE_IN = v);
-        bool(g, "Intake driving in", "Intake runs while driving into the flower",
-                () -> AutoConfig.FLOWER_INTAKE_WHILE_DRIVING_IN, v -> AutoConfig.FLOWER_INTAKE_WHILE_DRIVING_IN = v);
-        bool(g, "Intake backing out", "Intake runs while backing out",
-                () -> AutoConfig.FLOWER_INTAKE_WHILE_BACKING_OUT, v -> AutoConfig.FLOWER_INTAKE_WHILE_BACKING_OUT = v);
-        num(g, "Intake extra s", 0.25, 0, 5, "Intake time after backing out",
-                () -> AutoConfig.FLOWER_INTAKE_EXTRA_SEC, v -> AutoConfig.FLOWER_INTAKE_EXTRA_SEC = v);
         bool(g, "Spin while waiting", "DOWN side keeps the flywheel spinning during the wait",
                 () -> AutoConfig.DOWN_SPIN_FLYWHEEL_WHILE_WAITING, v -> AutoConfig.DOWN_SPIN_FLYWHEEL_WHILE_WAITING = v);
-        for (int i = 0; i < 3; i++) {
-            final int k = i;
-            String[] n = {"x m", "y m", "facing deg"};
-            num(g, "Flower 1 " + n[i], i == 2 ? 5 : 0.01, -360, 360, "Red flower 1 position (blue is mirrored)",
-                    () -> AutoConfig.FLOWER_1[k], v -> AutoConfig.FLOWER_1[k] = v);
-        }
-        for (int i = 0; i < 3; i++) {
-            final int k = i;
-            String[] n = {"x m", "y m", "facing deg"};
-            num(g, "Flower 2 " + n[i], i == 2 ? 5 : 0.01, -360, 360, "Red flower 2 position (blue is mirrored)",
-                    () -> AutoConfig.FLOWER_2[k], v -> AutoConfig.FLOWER_2[k] = v);
-        }
 
         g = "Auto shooting";
         integer(g, "Balls", 0, 10, "Balls loaded before the match",
                 () -> AutoConfig.BALLS, v -> AutoConfig.BALLS = (int) v);
-        num(g, "UP shot speed", 25, 0, 2400, "Flywheel speed from the UP shot mark",
-                () -> AutoConfig.UP_SHOT_SPEED, v -> AutoConfig.UP_SHOT_SPEED = v);
-        num(g, "DOWN shot speed", 25, 0, 2400, "Flywheel speed from the DOWN shot mark",
-                () -> AutoConfig.DOWN_SHOT_SPEED, v -> AutoConfig.DOWN_SHOT_SPEED = v);
+        num(g, "Auton shooter speed", 25, 0, 2400, "Flywheel speed for every auton volley (UP and DOWN side)",
+                () -> AutoConfig.AUTO_SHOOTER_SPEED, v -> AutoConfig.AUTO_SHOOTER_SPEED = v);
+        bool(g, "Shoot from wall", "ON = stay on the wall and shoot from the start spot; OFF = drive to the shot mark",
+                () -> AutoConfig.SHOOT_FROM_WALL, v -> AutoConfig.SHOOT_FROM_WALL = v);
+        bool(g, "Camera shot speed", "ON = speed from the camera distance table instead of the fixed speed",
+                () -> AutoConfig.USE_CAMERA_SHOT_SPEED, v -> AutoConfig.USE_CAMERA_SHOT_SPEED = v);
+        num(g, "Wait between balls s", 0.05, 0, 3, "Auto only: wait at speed after each ball before the next",
+                () -> AutoConfig.BETWEEN_BALLS_SEC, v -> AutoConfig.BETWEEN_BALLS_SEC = v);
         num(g, "Shoot budget s", 0.5, 0, 30, "Longest time spent shooting (worst 4-ball time + 1.5)",
                 () -> AutoConfig.SHOOT_BUDGET_SEC, v -> AutoConfig.SHOOT_BUDGET_SEC = v);
         num(g, "No shot give up s", 0.25, 0, 10, "Feed open this long with no ball: assume empty",
@@ -375,24 +342,12 @@ public final class RobotSettings {
                 () -> AutoConfig.BASKET_UP_TAG_HEIGHT_IN, v -> AutoConfig.BASKET_UP_TAG_HEIGHT_IN = v);
         num(g, "Tip confirm s", 0.05, 0, 3, "Basket must look UP this long",
                 () -> AutoConfig.TIP_CONFIRM_SEC, v -> AutoConfig.TIP_CONFIRM_SEC = v);
-        num(g, "No camera shoot at s", 0.5, -1, 30, "Shoot at this time without a camera (-1 = never)",
-                () -> AutoConfig.DOWN_NO_CAMERA_SHOOT_AT_SEC, v -> AutoConfig.DOWN_NO_CAMERA_SHOOT_AT_SEC = v);
+        num(g, "Shoot at s", 0.5, -1, 30, "DOWN side shoots from the wall at this time (-1 = never on the timer)",
+                () -> AutoConfig.DOWN_SHOOT_AT_SEC, v -> AutoConfig.DOWN_SHOOT_AT_SEC = v);
+        bool(g, "Camera tip shot", "ON = shoot as soon as the camera sees the tip; OFF = always wait for Shoot at s",
+                () -> AutoConfig.DOWN_WAIT_FOR_CAMERA_TIP, v -> AutoConfig.DOWN_WAIT_FOR_CAMERA_TIP = v);
         num(g, "Min shoot s", 0.5, 0, 30, "Do not start shooting with less time than this",
                 () -> AutoConfig.MIN_SHOOT_SEC, v -> AutoConfig.MIN_SHOOT_SEC = v);
-
-        g = "Auto flower";
-        num(g, "Standoff in", 0.5, 0, 48, "Stop this far back to lower the arm",
-                () -> AutoConfig.FLOWER_STANDOFF_IN, v -> AutoConfig.FLOWER_STANDOFF_IN = v);
-        num(g, "Arm down s", 0.1, 0.3, 10, "Longest wait for touchDown before skipping the flower (Flower Arm Test sets it)",
-                () -> AutoConfig.FLOWER_ARM_DOWN_SEC, v -> AutoConfig.FLOWER_ARM_DOWN_SEC = v);
-        num(g, "Arm up s", 0.1, 0.3, 10, "Longest wait for touchUp before driving away (Flower Arm Test sets it)",
-                () -> AutoConfig.FLOWER_ARM_UP_SEC, v -> AutoConfig.FLOWER_ARM_UP_SEC = v);
-        num(g, "Back off before raise in", 1, 0, 24, "Extra distance past the stand-off point before the ramp goes up",
-                () -> AutoConfig.FLOWER_RAISE_BACKOFF_IN, v -> AutoConfig.FLOWER_RAISE_BACKOFF_IN = v);
-        num(g, "Push m per s", 0.05, 0.05, 2, "Speed into the flower and back out. Lower if it bounces",
-                () -> AutoConfig.FLOWER_PUSH_M_PER_S, v -> AutoConfig.FLOWER_PUSH_M_PER_S = v);
-        num(g, "Collect s", 0.25, 0, 10, "Time at the flower with the intake running",
-                () -> AutoConfig.FLOWER_COLLECT_SEC, v -> AutoConfig.FLOWER_COLLECT_SEC = v);
 
         g = "Auto timing";
         num(g, "Park by s", 0.1, 0, 30, "Must be parked by this time",
@@ -455,6 +410,8 @@ public final class RobotSettings {
         for (Setting s : ALL) s.set(s.codeDefault);
         ShotConfig.SHOT_TABLE = copyTable(codeDefaultTable);
         File f = file();
+        File tmp = new File(f.getPath() + ".tmp");
+        if (!f.exists() && tmp.exists()) f = tmp;   // a save was cut off after writing the new copy
         if (f.exists()) {
             Properties p = new Properties();
             try (InputStream in = new FileInputStream(f)) {
@@ -473,7 +430,6 @@ public final class RobotSettings {
         }
         // The simulator always runs with the optional parts on.
         if (InSimulator.YES) {
-            FlowerArm.ENABLED = true;
             ShotConfig.AUTO_SHOT_ENABLED = true;
         }
     }
@@ -487,8 +443,16 @@ public final class RobotSettings {
         try {
             File dir = f.getParentFile();
             if (dir != null && !dir.exists()) dir.mkdirs();
-            try (OutputStream out = new FileOutputStream(f)) {
+            // Write a temporary file first, then swap it in: stopping the OpMode or a crash in the middle of a save
+            // can never leave a half-written (empty) settings file.
+            File tmp = new File(f.getPath() + ".tmp");
+            try (FileOutputStream out = new FileOutputStream(tmp)) {
                 p.store(out, "BIOBuzz robot settings. Edit with the Robot Settings OpMode.");
+                out.getFD().sync();
+            }
+            if (!tmp.renameTo(f)) {
+                if (f.exists() && !f.delete()) throw new java.io.IOException("cannot replace " + f);
+                if (!tmp.renameTo(f)) throw new java.io.IOException("cannot rename " + tmp);
             }
             lastProblem = "";
             return true;

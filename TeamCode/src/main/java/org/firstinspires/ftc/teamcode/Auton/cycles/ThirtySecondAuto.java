@@ -11,10 +11,9 @@ import com.qualcomm.robotcore.util.ElapsedTime;
 /** Shared bounded autonomous with collection, stationary/rolling fire, and a 29.7s cutoff. */
 public abstract class ThirtySecondAuto extends OpMode {
     protected abstract CycleRoute.Start startingPoint();
-    protected CycleRoute.Strategy strategy(){return CycleRoute.Strategy.FLOWERS;}
+    protected CycleRoute.Strategy strategy(){return CycleRoute.Strategy.NO_FLOWERS;}
     protected CycleRoute.Lineup lineup(){return CycleRoute.Lineup.LEGACY;}
     private final SpillCollector collector=new SpillCollector();
-    private final FlowerPickup flowerPickup=new FlowerPickup();
     private final GardenSweep garden=new GardenSweep();
     private final GardenStrafe gardenStrafe=new GardenStrafe();
     private final LimelightShotPose shotVision=new LimelightShotPose();
@@ -24,7 +23,7 @@ public abstract class ThirtySecondAuto extends OpMode {
     private int movingFeeds;
     private int pathReplans;
     private double velocityTime=-1,lastVx,lastVy,accelX,accelY;
-    private boolean adaptive(){return route.strategy==CycleRoute.Strategy.ADAPTIVE_ALL||route.rushStyle();}
+    private boolean adaptive(){return route.rushStyle();}
     private double rollingStart=-1;
     private boolean rollingLate;
     private double plannedReleaseHeading;
@@ -89,7 +88,7 @@ public abstract class ThirtySecondAuto extends OpMode {
     private void next(){
         // Load-event timing plus conservative flight/hinge allowance, not simulator tip state.
         if(route.rushStyle()&&stage!=null&&
-            (stage.name().equals("Shoot preloads en route to near flower")||stage.name().equals("Shoot preloads toward garden")||stage.name().equals("Shoot while returning to near flower")))cellSafeAt=timer.seconds()+3.15;
+            stage.name().equals("Shoot preloads toward garden"))cellSafeAt=timer.seconds()+3.15;
         mechanisms.close();
         if(parking){nextPark();return;}
         if(route.basketTeam()){
@@ -143,7 +142,6 @@ public abstract class ThirtySecondAuto extends OpMode {
             gardenOpening?.15:route.gardenMoving()?.40:TransitPath.SPEED,
             gardenOpening?.30:route.gardenMoving()?.60:TransitPath.ACCEL);
         gardenStrafe.reset();
-        flowerPickup.reset();
         collector.reset(follower.pose());
         pathReplans+=garden.replans;garden.reset(follower.pose());movingSolution=null;lastSolve=-1;
         followStage();
@@ -226,14 +224,6 @@ public abstract class ThirtySecondAuto extends OpMode {
         double distance=moveSteps!=null&&moveSteps.hasNext()?Double.POSITIVE_INFINITY
             :Math.hypot(p.x()-stage.pose().x(),p.y()-stage.pose().y());
         double error=Math.abs(Math.atan2(Math.sin(p.heading()-stage.pose().heading()),Math.cos(p.heading()-stage.pose().heading())));
-        if(stage.action()==CycleRoute.Action.FLOWER_COLLECT){
-            if(distance<.65&&error<Math.toRadians(3)){
-                follower.hold(stage.pose());mechanisms.collect(true);
-                if(flowerPickup.update(now,mechanisms.intakeSpeed(),stage.count())){next();report();return;}
-            }else{flowerPickup.reset();mechanisms.collect(distance<6&&error<Math.toRadians(8));}
-            vision="Drawing flower pollen; encoder transport and stack settling";
-            if(now-stageStart>stage.limit())beginPark();report();return;
-        }
         boolean precisionPickup=stage.name().contains("cleanup");
         if(route.rushStyle()&&stage.action()==CycleRoute.Action.COLLECT&&distance<(precisionPickup?.35:2.3)&&error<Math.toRadians(precisionPickup?1:3)){
             mechanisms.collect(true);if(settled<0)settled=now;if(now-settled>(precisionPickup?.18:.12))next();report();return;
@@ -314,7 +304,7 @@ public abstract class ThirtySecondAuto extends OpMode {
             }
             else {
                 boolean target=visionReady();
-                double fireSettle=route.strategy==CycleRoute.Strategy.TIPPED_POLLEN?.25:.35;
+                double fireSettle=.35;
                 mechanisms.feed(now,now-settled>fireSettle&&target);
                 if(mechanisms.fired-shotBase>=stage.count()){mechanisms.close();if(now-settled>.45)next();}
             }

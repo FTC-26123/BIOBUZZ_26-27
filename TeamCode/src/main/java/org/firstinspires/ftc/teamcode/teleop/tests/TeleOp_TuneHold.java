@@ -1,5 +1,7 @@
 package org.firstinspires.ftc.teamcode.teleop.tests;
 
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
+
 import com.pedropathing.algorithm.Foresight;
 import com.pedropathing.drivetrain.DrivePowers;
 import com.pedropathing.follower.Follower;
@@ -19,6 +21,7 @@ import org.firstinspires.ftc.teamcode.subsystems.TeleOpPositionHold;
  * Dpad up/down = pick a setting, dpad left/right = change it, bumpers = bigger/smaller step, Y = clear stats,
  * Start = next test step, X = SAVE (the real TeleOps use it from then on; no code change).
  */
+@Disabled
 @TeleOp(name = "Tune Position Hold", group = "Tuning")
 public class TeleOp_TuneHold extends OpMode {
 
