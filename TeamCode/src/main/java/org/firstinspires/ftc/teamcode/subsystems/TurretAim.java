@@ -27,8 +27,8 @@ public final class TurretAim {
         DcMotorEx motor = hardwareMap.tryGet(DcMotorEx.class, "turret");
         if (motor == null) return;
         try {
-            turret = new Turret(motor);
-            turret.setForwardZero();
+            turret = new Turret(hardwareMap);
+            turret.initZero();   // a zero remembered from a limit switch, else "pointing forward now"
         } catch (RuntimeException e) {
             turret = null;
             problem = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
@@ -36,6 +36,11 @@ public final class TurretAim {
     }
 
     public boolean isAvailable() { return turret != null; }
+
+    /** Call in start(): homes to a limit switch if they are turned on and it is not zeroed from one yet. */
+    public void start() {
+        if (turret != null) turret.startHoming();
+    }
 
     /**
      * Call once per loop, after the camera update.
@@ -73,11 +78,19 @@ public final class TurretAim {
         }
         telemetry.addData("Turret", "%s | %.0f deg -> %.0f | %s", turret.getStatus(), turret.getAngleDegrees(),
                 turret.getTargetDegrees(), turret.isAimed() ? "AIMED" : turret.hasTarget() ? "turning" : "no target");
+        if (Turret.USE_LIMIT_SWITCHES && !turret.getSwitchMessage().isEmpty()) {
+            telemetry.addData("Turret switches", turret.getSwitchMessage());
+        }
     }
 
     /** INIT screen line. */
     public String initText() {
-        return turret == null ? problem : "Zeroed: keep the turret pointing STRAIGHT FORWARD until START";
+        if (turret == null) return problem;
+        if (turret.isZeroedFromSwitch()) return "Zero remembered from a limit switch";
+        if (Turret.USE_LIMIT_SWITCHES && Turret.SWITCHES_CALIBRATED && Turret.HOME_AT_START) {
+            return "Will home to a limit switch at START";
+        }
+        return "Zeroed: keep the turret pointing STRAIGHT FORWARD until START";
     }
 
     public void stop() {

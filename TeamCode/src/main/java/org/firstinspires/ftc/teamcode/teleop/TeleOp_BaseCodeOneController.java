@@ -83,6 +83,7 @@ public abstract class TeleOp_BaseCodeOneController extends OpMode {
     public void start() {
         TeleOpRuntime.reset();
         autoShot.start();
+        turretAim.start();
     }
 
     /**

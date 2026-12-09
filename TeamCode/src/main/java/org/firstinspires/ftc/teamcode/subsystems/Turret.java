@@ -6,6 +6,9 @@ import com.qualcomm.hardware.limelightvision.LLResult;
 import com.qualcomm.hardware.limelightvision.LLResultTypes;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
+import com.qualcomm.robotcore.hardware.DigitalChannel;
+import com.qualcomm.robotcore.hardware.HardwareMap;
+import com.qualcomm.robotcore.hardware.TouchSensor;
 
 import org.firstinspires.ftc.robotcore.external.Telemetry;
 import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
@@ -27,6 +30,16 @@ import java.util.Deque;
  * <p>It NEVER drives past a limit: targets are clamped inside the limits, and every power command is checked
  * (no outward power at or past a limit, outward power fades to 0 across the last SLOW_ZONE_DEGREES, and it brakes
  * early if it is moving too fast to stop in the room left).
+ *
+ * <p>LIMIT SWITCHES (optional, OFF until "Use limit switches" is turned on in Robot Settings > Turret): one switch
+ * at the clockwise end ("turretCW") and one at the counter-clockwise end ("turretCCW"). When on:
+ * <ul>
+ *   <li>a pressed switch blocks all power in its direction, always, even before the turret is zeroed;</li>
+ *   <li>once the switches are calibrated (Turret Test + Tune, START button), every press re-zeros the turret on
+ *       that switch, and at START the turret homes to the nearer switch unless it is already zeroed from one
+ *       (the zero is remembered from autonomous into TeleOp until the robot is turned off).</li>
+ * </ul>
+ * With the setting off, nothing reads the switches and the turret is zeroed at INIT exactly as before.
  *
  * <p>Position control is our own PID (not the motor's RUN_TO_POSITION). The gains below are code defaults only:
  * tune them with the "Turret Test + Tune" OpMode, which saves them to Robot Settings > Turret. Autonomous and every
@@ -81,6 +94,24 @@ public final class Turret {
     /** Inches, turret pivot from the robot centre. The lens position from the pivot is in LimelightMount. */
     public static double PIVOT_FORWARD_IN = 0, PIVOT_LEFT_IN = 0;
 
+    // ---------------------- Limit switches (optional) ----------------------
+    /** OFF = switches are ignored (the turret works exactly as without them). */
+    public static boolean USE_LIMIT_SWITCHES = false;
+    /** Where each switch clicks, degrees from straight forward. Measured by the calibration in Turret Test + Tune. */
+    public static double CW_SWITCH_DEG = -280, CCW_SWITCH_DEG = 280;
+    /** Set by the calibration. Until then the switches only block power, they do not zero the turret. */
+    public static boolean SWITCHES_CALIBRATED = false;
+    /** Drive to the nearer switch at START to zero (only when not already zeroed from a switch). */
+    public static boolean HOME_AT_START = true;
+    /** Only for switches configured as a "Digital Device": true if the input reads LOW when pressed. */
+    public static boolean SWITCH_PRESSED_LOW = true;
+    /** Homing / calibration power near a switch, and the faster power used while it is still far away. */
+    public static double HOME_SLOW_POWER = 0.15, HOME_FAST_POWER = 0.35;
+    private static final double HOME_SLOW_WITHIN_DEG = 40, HOME_TIMEOUT_SEC = 6, CAL_TIMEOUT_SEC = 15;
+    /** Zero found on a switch, kept between OpModes (autonomous into TeleOp) until the app restarts. */
+    private static boolean rememberedValid;
+    private static int rememberedZeroTicks;
+
     private static final double MAX_FRAME_AGE_SEC = 0.18;
     private static final double MAX_TARGET_AGE_SEC = 0.30;
     private static final double FILTER_SEC = 0.075;
@@ -119,11 +150,29 @@ public final class Turret {
     private boolean manualActive;
     private double manualTarget, lastManualTime;
 
+    // Limit switches
+    private Switch cwSwitch, ccwSwitch;
+    private boolean cwWasPressed, ccwWasPressed, zeroFromSwitch;
+    private enum SwitchJob { NONE, HOME_CW, HOME_CCW, CAL_CW, CAL_CCW, CAL_RETURN }
+    private SwitchJob job = SwitchJob.NONE;
+    private final com.qualcomm.robotcore.util.ElapsedTime jobTimer = new com.qualcomm.robotcore.util.ElapsedTime();
+    private final com.qualcomm.robotcore.util.ElapsedTime stallTimer = new com.qualcomm.robotcore.util.ElapsedTime();
+    private String switchMessage = "";
+
     // Lowered-cell detection
     private int loweredCell = -1;
     private double loweredSince = Double.NaN, lastLowered = Double.NEGATIVE_INFINITY;
 
-    /** Uses the saved Robot Settings (Motor directions > Turret reversed, Turret > offsets and gains). */
+    /** Motor "turret" and, when "Use limit switches" is on, the switches "turretCW" and "turretCCW". */
+    public Turret(HardwareMap hardwareMap) {
+        this(hardwareMap.get(DcMotorEx.class, "turret"));
+        if (USE_LIMIT_SWITCHES) {
+            cwSwitch = Switch.find(hardwareMap, "turretCW");
+            ccwSwitch = Switch.find(hardwareMap, "turretCCW");
+        }
+    }
+
+    /** Uses the saved Robot Settings (Motor directions > Turret reversed, Turret > offsets and gains). No switches. */
     public Turret(DcMotorEx motor) {
         RobotSettings.ensureLoaded();
         if (!finite(PIVOT_FORWARD_IN, PIVOT_LEFT_IN)) {
@@ -140,13 +189,246 @@ public final class Turret {
     /** Call only with the turret physically pointed straight forward. Keeps raw encoder counts intact. */
     public void setForwardZero() {
         stop();
-        zeroTicks = motor.getCurrentPosition();
+        setZeroTicks(motor.getCurrentPosition());
+        zeroFromSwitch = false;
+        rememberedValid = false;
+        status = "Zero set";
+    }
+
+    /**
+     * INIT: use the zero remembered from a switch if there is one (switches on and calibrated), otherwise the
+     * turret must be pointing straight forward now and this sets the zero here.
+     */
+    public void initZero() {
+        if (switchesReady() && rememberedValid) {
+            stop();
+            setZeroTicks(rememberedZeroTicks);
+            zeroFromSwitch = true;
+            status = "Zero remembered from a limit switch";
+        } else {
+            setForwardZero();
+        }
+    }
+
+    private void setZeroTicks(int ticks) {
+        zeroTicks = ticks;
         homed = true;
         history.clear();
         clearTarget();
         hiveMotion.reset();
         lastFrame = Double.NaN;
-        status = "Zero set";
+    }
+
+    /** START: drive to the nearer switch and zero there (switches on and calibrated, not yet zeroed from one). */
+    public void startHoming() {
+        if (!switchesReady() || !SWITCHES_CALIBRATED || !HOME_AT_START || zeroFromSwitch) return;
+        double estimate = getAngleDegrees();
+        boolean toCcw = Double.isFinite(estimate) && estimate >= 0 && ccwSwitch != null || cwSwitch == null;
+        startJob(toCcw ? SwitchJob.HOME_CCW : SwitchJob.HOME_CW, HOME_TIMEOUT_SEC);
+        switchMessage = "Homing to the " + (toCcw ? "counter-clockwise" : "clockwise") + " switch";
+    }
+
+    /**
+     * Turret Test + Tune: measure where both switches click. The turret must be zeroed pointing straight forward
+     * first. Then it creeps clockwise to its switch, counter-clockwise to the other, sets the limits just inside
+     * them and comes back to forward. Save Robot Settings when {@link #isBusy()} turns false.
+     */
+    public boolean startSwitchCalibration() {
+        if (cwSwitch == null || ccwSwitch == null) {
+            switchMessage = USE_LIMIT_SWITCHES ? "Calibration needs both switches (turretCW and turretCCW)"
+                    : "Turn on Use limit switches first";
+            return false;
+        }
+        if (!homed) {
+            switchMessage = "Zero the turret pointing forward first";
+            return false;
+        }
+        SWITCHES_CALIBRATED = false;
+        rememberedValid = false;
+        startJob(SwitchJob.CAL_CW, CAL_TIMEOUT_SEC);
+        switchMessage = "Calibrating: going to the clockwise switch...";
+        return true;
+    }
+
+    private void startJob(SwitchJob next, double timeoutSec) {
+        manualActive = false;
+        resetPid();
+        job = next;
+        jobTimer.reset();
+        stallTimer.reset();
+        jobTimeoutSec = timeoutSec;
+    }
+
+    private double jobTimeoutSec;
+
+    /** True while homing or calibrating (the turret ignores aim and stick commands until it is done). */
+    public boolean isBusy() { return job != SwitchJob.NONE; }
+
+    /** Message from the last homing / calibration step (empty if none). */
+    public String getSwitchMessage() { return switchMessage; }
+
+    public boolean isZeroedFromSwitch() { return zeroFromSwitch; }
+
+    /** "CW pressed / CCW open" style text, or why the switches are not used. */
+    public String switchText() {
+        if (!USE_LIMIT_SWITCHES) return "off (Robot Settings > Turret > Use limit switches)";
+        return "CW " + (cwSwitch == null ? "MISSING" : cwSwitch.pressed() ? "PRESSED" : "open")
+                + " | CCW " + (ccwSwitch == null ? "MISSING" : ccwSwitch.pressed() ? "PRESSED" : "open")
+                + (SWITCHES_CALIBRATED ? String.format(java.util.Locale.US, " | at %.0f / %.0f deg",
+                CW_SWITCH_DEG, CCW_SWITCH_DEG) : " | NOT calibrated");
+    }
+
+    private boolean switchesReady() { return USE_LIMIT_SWITCHES && (cwSwitch != null || ccwSwitch != null); }
+
+    /**
+     * Call once per loop when nothing else drives the turret this loop (every control method calls it itself).
+     * Reads the switches, re-zeros on a fresh press, runs homing / calibration, and cuts any power that pushes
+     * into a pressed switch. @return true if homing or calibration drove the turret this loop.
+     */
+    public boolean tick() {
+        if (!switchesReady()) return false;
+        boolean cw = cwSwitch != null && cwSwitch.pressed();
+        boolean ccw = ccwSwitch != null && ccwSwitch.pressed();
+        boolean cwEdge = cw && !cwWasPressed, ccwEdge = ccw && !ccwWasPressed;
+        cwWasPressed = cw;
+        ccwWasPressed = ccw;
+        boolean calibrating = job == SwitchJob.CAL_CW || job == SwitchJob.CAL_CCW;
+        if (SWITCHES_CALIBRATED && !calibrating && (cwEdge || ccwEdge)) {
+            zeroOnSwitch(cwEdge ? CW_SWITCH_DEG : CCW_SWITCH_DEG);
+        }
+        if ((cw && lastPower < 0) || (ccw && lastPower > 0)) applyUnguarded(0);   // never push into a switch
+        return runJob(cw, ccw, cwEdge, ccwEdge);
+    }
+
+    private void zeroOnSwitch(double switchDeg) {
+        int ticks = motor.getCurrentPosition() - (int) Math.round(Math.toRadians(switchDeg) * ticksPerRad);
+        boolean wasZeroed = homed;
+        zeroTicks = ticks;   // keep the target and history: only the reference moved
+        homed = true;
+        if (!wasZeroed) setZeroTicks(ticks);
+        zeroFromSwitch = true;
+        rememberedValid = true;
+        rememberedZeroTicks = ticks;
+    }
+
+    private boolean runJob(boolean cw, boolean ccw, boolean cwEdge, boolean ccwEdge) {
+        if (job == SwitchJob.NONE) return false;
+        double angle = getAngleDegrees();
+        // Pushing but not moving for half a second = against the hard stop (switch missed or broken).
+        boolean pushing = job != SwitchJob.CAL_RETURN && Math.abs(lastPower) > 0
+                && Math.abs(getSpeedDegreesPerSecond()) < 2;
+        if (!pushing) stallTimer.reset();
+        boolean stalled = stallTimer.seconds() > 0.5 && jobTimer.seconds() > 0.5;
+        if (jobTimer.seconds() > jobTimeoutSec || pastWhereSwitchShouldBe(angle) || stalled) {
+            if (job == SwitchJob.CAL_RETURN) switchMessage = "Calibrated. Saved limits are just inside both switches.";
+            else if (job == SwitchJob.HOME_CW || job == SwitchJob.HOME_CCW)
+                switchMessage = "Switch not reached (missed, unplugged or turret stalled): stopped, using the INIT zero.";
+            else switchMessage = "Switch not reached (missed, unplugged, or stalled: raise Home slow power): calibration stopped.";
+            job = SwitchJob.NONE;
+            applyUnguarded(0);
+            return true;
+        }
+        switch (job) {
+            case HOME_CW:
+            case HOME_CCW: {
+                boolean toCcw = job == SwitchJob.HOME_CCW;
+                if (toCcw ? ccw : cw) {
+                    if (!(toCcw ? ccwEdge : cwEdge)) zeroOnSwitch(toCcw ? CCW_SWITCH_DEG : CW_SWITCH_DEG);
+                    job = SwitchJob.NONE;
+                    applyUnguarded(0);
+                    switchMessage = "Zeroed on the " + (toCcw ? "counter-clockwise" : "clockwise") + " switch";
+                    return true;
+                }
+                double expected = toCcw ? CCW_SWITCH_DEG : CW_SWITCH_DEG;
+                boolean far = Double.isFinite(angle) && Math.abs(expected - angle) > HOME_SLOW_WITHIN_DEG;
+                double power = far ? HOME_FAST_POWER : HOME_SLOW_POWER;
+                applyUnguarded(toCcw ? power : -power);
+                status = "Homing";
+                return true;
+            }
+            case CAL_CW:
+                if (cw) {
+                    CW_SWITCH_DEG = angle;
+                    startJob(SwitchJob.CAL_CCW, CAL_TIMEOUT_SEC);
+                    switchMessage = String.format(java.util.Locale.US,
+                            "Clockwise switch at %.1f deg. Going to the counter-clockwise switch...", angle);
+                    applyUnguarded(0);
+                } else {
+                    applyUnguarded(-HOME_SLOW_POWER);
+                }
+                status = "Calibrating switches";
+                return true;
+            case CAL_CCW:
+                if (ccw) {
+                    CCW_SWITCH_DEG = angle;
+                    LEFT_LIMIT_DEG = Math.min(MAX_LIMIT_DEG, Math.max(5, CCW_SWITCH_DEG - LIMIT_SAFETY_DEG));
+                    RIGHT_LIMIT_DEG = Math.min(MAX_LIMIT_DEG, Math.max(5, -CW_SWITCH_DEG - LIMIT_SAFETY_DEG));
+                    SWITCHES_CALIBRATED = true;
+                    zeroOnSwitch(CCW_SWITCH_DEG);
+                    startJob(SwitchJob.CAL_RETURN, HOME_TIMEOUT_SEC);
+                    switchMessage = String.format(java.util.Locale.US,
+                            "Switches at %.1f / %.1f deg, limits %.0f / %.0f. Coming back to forward...",
+                            CW_SWITCH_DEG, CCW_SWITCH_DEG, LEFT_LIMIT_DEG, RIGHT_LIMIT_DEG);
+                    applyUnguarded(0);
+                } else {
+                    applyUnguarded(HOME_SLOW_POWER);
+                }
+                status = "Calibrating switches";
+                return true;
+            case CAL_RETURN:
+                if (Math.abs(angle) <= 3) {
+                    job = SwitchJob.NONE;
+                    applyUnguarded(0);
+                    switchMessage = "Calibrated. Saved limits are just inside both switches.";
+                } else {
+                    double power = Math.max(0.6 * HOME_SLOW_POWER, Math.min(HOME_FAST_POWER, Math.abs(angle) * 0.01));
+                    applyPower(Math.copySign(power, -angle));
+                    status = "Returning to forward";
+                }
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    /**
+     * Safety for homing and calibration, which run past the software limits: stop if the turret has gone well past
+     * where the switch should be (a broken or unplugged switch must not drive it into the hard stop).
+     */
+    private boolean pastWhereSwitchShouldBe(double angle) {
+        if (!Double.isFinite(angle)) return false;
+        switch (job) {
+            case HOME_CW: return angle < CW_SWITCH_DEG - 25;
+            case HOME_CCW: return angle > CCW_SWITCH_DEG + 25;
+            case CAL_CW: return angle < -(MAX_LIMIT_DEG + 10);
+            case CAL_CCW: return angle > MAX_LIMIT_DEG + 10;
+            default: return false;
+        }
+    }
+
+    /** A limit switch wired as a REV touch sensor or as a plain digital input. */
+    private static final class Switch {
+        private final TouchSensor touch;
+        private final DigitalChannel digital;
+
+        private Switch(TouchSensor touch, DigitalChannel digital) {
+            this.touch = touch;
+            this.digital = digital;
+        }
+
+        static Switch find(HardwareMap hardwareMap, String name) {
+            TouchSensor touch = hardwareMap.tryGet(TouchSensor.class, name);
+            if (touch != null) return new Switch(touch, null);
+            DigitalChannel digital = hardwareMap.tryGet(DigitalChannel.class, name);
+            if (digital == null) return null;
+            digital.setMode(DigitalChannel.Mode.INPUT);
+            return new Switch(null, digital);
+        }
+
+        boolean pressed() {
+            if (touch != null) return touch.isPressed();
+            return digital.getState() != SWITCH_PRESSED_LOW;
+        }
     }
 
     public boolean isHomed() { return homed; }
@@ -161,6 +443,7 @@ public final class Turret {
      * other way round to the same direction. Releasing the stick holds the last target.
      */
     public void manual(double stick) {
+        if (tick()) return;
         if (!homed || !Double.isFinite(stick)) {
             stop();
             status = homed ? "Manual released" : "Set the physical zero";
@@ -194,6 +477,7 @@ public final class Turret {
 
     /** Goes to the travel angle matching this direction that is closest to where the turret is now. */
     public void goToDegrees(double degrees) {
+        if (tick()) return;
         if (!homed || !Double.isFinite(degrees)) {
             stop();
             return;
@@ -205,6 +489,7 @@ public final class Turret {
 
     /** Plain power with the travel limits enforced (no PID). For checking direction before tuning. */
     public void runPower(double power) {
+        if (tick()) return;
         manualActive = false;
         resetPid();
         double p = Double.isFinite(power) ? Math.max(-RAW_MAX_POWER, Math.min(RAW_MAX_POWER, power)) : 0;
@@ -242,6 +527,7 @@ public final class Turret {
 
     private void update(Pose pose, double vx, double vy, double omega, LLResult frame, boolean blue, boolean aim,
                         double fieldBearing, boolean visionTrim) {
+        if (tick()) return;
         double now = System.nanoTime() * 1e-9;
         if (!homed || pose == null || !finite(pose.x(), pose.y(), pose.heading(), vx, vy, omega)) {
             stop();
@@ -518,7 +804,12 @@ public final class Turret {
         applyUnguarded(power);
     }
 
+    /** Last stop before the motor: a pressed limit switch (when used) blocks power in its direction. */
     private void applyUnguarded(double power) {
+        if (USE_LIMIT_SWITCHES && power != 0) {
+            if (power < 0 && cwSwitch != null && cwSwitch.pressed()) power = 0;
+            if (power > 0 && ccwSwitch != null && ccwSwitch.pressed()) power = 0;
+        }
         lastPower = power;
         motor.setPower(power);
     }
@@ -583,6 +874,7 @@ public final class Turret {
     }
 
     public void stop() {
+        job = SwitchJob.NONE;
         applyPower(0);
         resetPid();
         manualActive = false;

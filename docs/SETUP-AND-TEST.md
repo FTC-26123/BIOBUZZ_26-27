@@ -25,6 +25,8 @@ re-uploading code. Every OpMode, autonomous included, reads the same file.
 In the Driver Station robot configuration, the names must be exactly:
 `turret` (motor), `shooter` (motor), `intake` (motor), `transfer` (motor), `windmill` (continuous servo),
 `limelight`, `pinpoint`, plus the four drive motors.
+Optional turret limit switches: `turretCW` (clockwise end) and `turretCCW` (counter-clockwise end), each as a
+"REV Touch Sensor" or a "Digital Device" (see 2e).
 
 ## 1. Motor directions (Robot Settings)
 
@@ -86,7 +88,41 @@ TUNE screen (press A). Watch the result of each change with **Y / X** (jump +90 
 4. **kI**: leave at 0 unless it always stops short and kS does not fix it.
 5. **Max power**: lower it if it is violent, raise it if it is slow on big moves.
 
-### 2e. Tracking check
+### 2e. Limit switches (optional: everything above works without them)
+
+With a switch at each end of travel the turret finds its own zero, so the INIT position stops mattering.
+The feature is **OFF until you turn it on**. With it off the switches are ignored and the turret works as in 2a-2d.
+
+1. **Wire and configure** `turretCW` (clockwise end) and `turretCCW` (counter-clockwise end).
+   - REV Touch Sensor: plug into a digital port and configure it on the **odd** channel of that port
+     (for example port 0-1 -> channel 1).
+   - Plain microswitch: configure it as a "Digital Device".
+2. **Turn it on:** Robot Settings > TURRET > **Use limit switches** = ON (also on the Turret Test + Tune TUNE
+   screen).
+3. **Check the readings:** open Turret Test + Tune. The "Limit switches" line shows CW / CCW open or PRESSED.
+   - Press each switch by hand and watch the right one change.
+   - If a Digital Device shows the opposite, flip **Switch pressed = LOW** (TUNE screen).
+   - MISSING means the configuration name is wrong.
+4. **Calibrate once:**
+   1. Line up the forward marks and INIT.
+   2. Make sure the turret direction is right (2b).
+   3. On the MOVE screen **hold BACK for 1 s**.
+   4. The turret creeps clockwise to its switch, then counter-clockwise to the other switch. It records where
+      each one clicks, sets the left/right limits 5 degrees inside them, and comes back to forward.
+   5. It saves by itself. The "Limit switches" line then shows both switch angles.
+5. **What it does from then on:**
+   - A pressed switch always blocks power in its direction: a hardware stop that works even if the zero is wrong.
+   - Every time a switch clicks, the turret re-zeros on it, which fixes any belt slip.
+   - At START (match TeleOps, turret autonomous, test OpMode) it drives to the nearer switch to zero. It goes
+     fast while far away and slow for the last 40 degrees. It skips this if a switch already zeroed it, and that
+     zero is remembered from autonomous into TeleOp until the robot is turned off.
+     Turn **Home at start** OFF if you would rather not move at START; it will then re-zero the first time it
+     touches a switch.
+   - Homing and calibration stop by themselves if the turret stalls for half a second, goes 25 degrees past where
+     the switch should be, or takes too long. If that happens, check the switch. If it stalls at the start, raise
+     **Home slow power**.
+
+### 2f. Tracking check
 
 1. Pick the alliance in INIT (X blue, B red). START.
 2. MOVE screen: press **LT** for tracking. Point the robot so the camera sees one of our cells.
@@ -137,7 +173,7 @@ Nothing moves. Works in INIT.
 ## Pre-match checklist
 
 1. Battery charged (12.5 V or more).
-2. Turret witness marks lined up before INIT.
+2. Turret witness marks lined up before INIT (with limit switches on and calibrated: it homes itself at START).
 3. Limelight Check: our alliance, centre spread GOOD, STEADY.
 4. Turret Test + Tune: stick moves it both ways and stops at both limits.
 5. Fire a few balls in Shooter Tune (hold RT): spread under 40.

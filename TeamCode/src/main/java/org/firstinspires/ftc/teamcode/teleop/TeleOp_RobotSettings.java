@@ -43,6 +43,7 @@ public class TeleOp_RobotSettings extends OpMode {
             {"Turret", "Left limit deg", "Left limit (deg)"},
             {"Turret", "Right limit deg", "Right limit (deg)"},
             {"Turret", "Fire only when aimed", "Fire only when aimed"},
+            {"Turret", "Use limit switches", "Use limit switches"},
             {null, "LIMELIGHT", null},
             {"Camera", "Pitch deg", "Tilt up (deg)"},
             {"Camera", "Height in", "Lens height (in)"},

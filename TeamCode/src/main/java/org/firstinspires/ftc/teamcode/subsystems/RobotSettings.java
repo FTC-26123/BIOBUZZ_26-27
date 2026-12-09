@@ -220,6 +220,22 @@ public final class RobotSettings {
                 () -> Turret.SLOW_ZONE_DEGREES, v -> Turret.SLOW_ZONE_DEGREES = v);
         bool(g, "Fire only when aimed", "Match TeleOp: balls feed only when the turret is on target",
                 () -> Turret.FIRE_ONLY_WHEN_AIMED, v -> Turret.FIRE_ONLY_WHEN_AIMED = v);
+        bool(g, "Use limit switches", "ON = use the turretCW / turretCCW switches (stop, zero, home). OFF = ignore them",
+                () -> Turret.USE_LIMIT_SWITCHES, v -> Turret.USE_LIMIT_SWITCHES = v);
+        bool(g, "Home at start", "With switches on and calibrated: drive to the nearer switch at START to zero",
+                () -> Turret.HOME_AT_START, v -> Turret.HOME_AT_START = v);
+        bool(g, "Switches calibrated", "Set by Turret Test + Tune (hold BACK). Turn OFF to stop zeroing on switches",
+                () -> Turret.SWITCHES_CALIBRATED, v -> Turret.SWITCHES_CALIBRATED = v);
+        num(g, "CW switch deg", 0.5, -360, 0, "Where the clockwise switch clicks (measured by the calibration)",
+                () -> Turret.CW_SWITCH_DEG, v -> Turret.CW_SWITCH_DEG = v);
+        num(g, "CCW switch deg", 0.5, 0, 360, "Where the counter-clockwise switch clicks (measured by the calibration)",
+                () -> Turret.CCW_SWITCH_DEG, v -> Turret.CCW_SWITCH_DEG = v);
+        bool(g, "Switch pressed = LOW", "Only for switches set up as a Digital Device: flip if pressed/open are swapped",
+                () -> Turret.SWITCH_PRESSED_LOW, v -> Turret.SWITCH_PRESSED_LOW = v);
+        num(g, "Home slow power", 0.01, 0.05, 0.4, "Power while creeping onto a switch",
+                () -> Turret.HOME_SLOW_POWER, v -> Turret.HOME_SLOW_POWER = v);
+        num(g, "Home fast power", 0.01, 0.05, 0.6, "Power while still far from the switch",
+                () -> Turret.HOME_FAST_POWER, v -> Turret.HOME_FAST_POWER = v);
         num(g, "kP", 0.001, 0, 1, "Power per degree of error. Tune FIRST (Turret Test + Tune OpMode)",
                 () -> Turret.kP, v -> Turret.kP = v);
         num(g, "kD", 0.0001, 0, 1, "Damping per degree/sec. Add after kP if it overshoots",

@@ -167,7 +167,9 @@ public abstract class TurretTwoTipAuto extends OpMode {
         intake.init(hardwareMap);shooter.init(hardwareMap,intake);
         flowerArm.init(hardwareMap,true);ready=true;
         DcMotorEx turretMotor=hardwareMap.tryGet(DcMotorEx.class,"turret");
-        if(turretMotor!=null)turret=new Turret(turretMotor);
+        if(turretMotor!=null)turret=new Turret(hardwareMap);
+        // With limit switches on, use a zero remembered from a switch (or home at START). Otherwise press Y.
+        if(turret!=null&&Turret.USE_LIMIT_SWITCHES)turret.initZero();
         camera.initSafely(hardwareMap,ShotConfig.APRILTAG_PIPELINE);
         // A fresh simulator run starts at physical zero. The robot uses the driver's marked zero.
         if(InSimulator.YES&&turret!=null)turret.setForwardZero();
@@ -195,6 +197,7 @@ public abstract class TurretTwoTipAuto extends OpMode {
             finish(!camera.isAvailable()?"Limelight unavailable":"Set turret zero during INIT");return;
         }
         if(tipGoal()>0)camera.start();
+        if(turret!=null)turret.startHoming();   // only with limit switches on and calibrated
         clock.reset();leg=totalReleases=batches=0;emergencyPot=-1;parkingReason="None";stable=-1;armReseatLeg=-1;rampWaitBegan=0;
         follower.stop();follower.drivetrain.stop();
         if(tipGoal()==0){startParkOnly();report();return;}
@@ -610,6 +613,7 @@ public abstract class TurretTwoTipAuto extends OpMode {
         began=clock.seconds();
     }
     @Override public void loop(){
+        if(turret!=null)turret.tick();   // limit switches: homing, re-zero, never push into a switch
         if(state==State.DONE)return;
         if(bulkFrame!=null)bulkFrame.beginFrame();
         flowerArm.update();
