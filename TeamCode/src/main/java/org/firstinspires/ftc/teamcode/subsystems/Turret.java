@@ -19,16 +19,41 @@ import java.util.Deque;
  * Turret on a motor with a Limelight that turns with it. Angles: 0 = straight forward, positive = counter-clockwise
  * seen from above. Pedro positions are in inches.
  *
- * <p>Travel is +/-270 degrees. Every request is turned into the matching angle that fits inside that travel: asking
- * for 280 degrees becomes -80, so the turret swings the long way round instead of twisting its wires past the limit.
+ * <p>Travel limits are saved settings (Robot Settings > Turret > Left / Right limit deg, set them with the
+ * "Turret Test + Tune" OpMode). Every request is turned into the matching angle inside the limits that is closest to
+ * where the turret already is: +20 beats -340 unless +20 is past a limit, so it only swings the long way round when
+ * the short way is not allowed.
+ *
+ * <p>It NEVER drives past a limit: targets are clamped inside the limits, and every power command is checked
+ * (no outward power at or past a limit, outward power fades to 0 across the last SLOW_ZONE_DEGREES, and it brakes
+ * early if it is moving too fast to stop in the room left).
  *
  * <p>Position control is our own PID (not the motor's RUN_TO_POSITION). The gains below are code defaults only:
  * tune them with the "Turret Test + Tune" OpMode, which saves them to Robot Settings > Turret. Autonomous and every
  * TeleOp read the same saved values.
  */
 public final class Turret {
-    /** Soft travel limits either side of straight forward. */
-    public static final double MIN_DEGREES = -270, MAX_DEGREES = 270;
+    /**
+     * Travel limits, degrees from straight forward. LEFT = counter-clockwise (positive angles), RIGHT = clockwise
+     * (negative angles), both written as positive numbers. Saved in Robot Settings > Turret.
+     */
+    public static double LEFT_LIMIT_DEG = 270, RIGHT_LIMIT_DEG = 270;
+    /** Most travel either way the code will ever accept. */
+    public static final double MAX_LIMIT_DEG = 350;
+    /** Outward power fades to zero over this many degrees before a limit. */
+    public static double SLOW_ZONE_DEGREES = 20;
+    /** When a limit is set from the test OpMode, it is placed this far inside where the turret was. */
+    public static final double LIMIT_SAFETY_DEG = 5;
+
+    /** Most counter-clockwise allowed angle (degrees, positive). */
+    public static double maxDegrees() { return clampLimit(LEFT_LIMIT_DEG); }
+
+    /** Most clockwise allowed angle (degrees, negative). */
+    public static double minDegrees() { return -clampLimit(RIGHT_LIMIT_DEG); }
+
+    private static double clampLimit(double limit) {
+        return Double.isFinite(limit) ? Math.max(5, Math.min(MAX_LIMIT_DEG, Math.abs(limit))) : 5;
+    }
     /** 117 RPM Yellow Jacket through the 64T-to-176T turret reduction. */
     public static final double REAL_TURRET_TICKS_PER_REV = 1425.1 * (176.0 / 64.0);
     private static final double SIM_TURRET_TICKS_PER_REV = 1440.0;
@@ -46,13 +71,15 @@ public final class Turret {
     public static double TOLERANCE_DEGREES = 0.5;
     /** TeleOp fire gate: feed only when the turret is this close to its aim. */
     public static double AIM_FIRE_TOLERANCE_DEGREES = 3.0;
+    /** Match TeleOp: feed balls only when the turret is aimed (when it has a target at all). */
+    public static boolean FIRE_ONLY_WHEN_AIMED = true;
     public static double I_ZONE_DEGREES = 10;
     /** Joystick speed: full stick moves the target this many degrees per second. */
     public static double MANUAL_DEGREES_PER_SECOND = 90;
     /** Plain-power joystick limit while kP is 0. */
     public static double RAW_MAX_POWER = 0.3;
-    /** Inches. Pivot from Pedro's chassis origin; lens from the turret pivot. */
-    public static double PIVOT_FORWARD_IN = 0, PIVOT_LEFT_IN = 0, LENS_FORWARD_IN = 0, LENS_RIGHT_IN = 0;
+    /** Inches, turret pivot from the robot centre. The lens position from the pivot is in LimelightMount. */
+    public static double PIVOT_FORWARD_IN = 0, PIVOT_LEFT_IN = 0;
 
     private static final double MAX_FRAME_AGE_SEC = 0.18;
     private static final double MAX_TARGET_AGE_SEC = 0.30;
@@ -60,13 +87,17 @@ public final class Turret {
     private static final double MAX_TARGET_STEP_IN = 16;
     private static final double LEAD_SEC = 0.08;
     private static final double MAX_INTEGRAL = 200;
+    /** Rough time to stop from full speed with the motor braking, used to brake early near a limit. */
+    private static final double STOP_TIME_SEC = 0.12;
+    /** Smallest outward power allowed inside the slow zone, so it can still creep up to the limit. */
+    private static final double MIN_CREEP_POWER = 0.06;
 
     public static double ticksPerRevolution() {
         return InSimulator.YES ? SIM_TURRET_TICKS_PER_REV : REAL_TURRET_TICKS_PER_REV;
     }
 
     private final DcMotorEx motor;
-    private final double ticksPerRad, minAngle, maxAngle;
+    private final double ticksPerRad;
     private final Deque<Sample> history = new ArrayDeque<>();
     private final TargetTracker tracker = new TargetTracker();
     private final HiveMotion hiveMotion = new HiveMotion();
@@ -95,13 +126,11 @@ public final class Turret {
     /** Uses the saved Robot Settings (Motor directions > Turret reversed, Turret > offsets and gains). */
     public Turret(DcMotorEx motor) {
         RobotSettings.ensureLoaded();
-        if (!finite(PIVOT_FORWARD_IN, PIVOT_LEFT_IN, LENS_FORWARD_IN, LENS_RIGHT_IN)) {
-            throw new IllegalArgumentException("Measure the turret pivot and lens offsets first");
+        if (!finite(PIVOT_FORWARD_IN, PIVOT_LEFT_IN)) {
+            throw new IllegalArgumentException("Measure the turret pivot offsets first");
         }
         this.motor = motor;
         this.ticksPerRad = ticksPerRevolution() / (2 * Math.PI);
-        this.minAngle = Math.toRadians(MIN_DEGREES);
-        this.maxAngle = Math.toRadians(MAX_DEGREES);
         motor.setPower(0);
         motor.setDirection(MotorDirections.turret());
         motor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
@@ -180,9 +209,9 @@ public final class Turret {
         resetPid();
         double p = Double.isFinite(power) ? Math.max(-RAW_MAX_POWER, Math.min(RAW_MAX_POWER, power)) : 0;
         double angle = getAngleRadians();
-        travelLimited = homed && ((angle >= maxAngle && p > 0) || (angle <= minAngle && p < 0));
-        if (travelLimited) p = 0;
-        applyPower(p);
+        travelLimited = homed && ((angle >= maxAngle() && p > 0) || (angle <= minAngle() && p < 0));
+        if (homed) applyPower(p);
+        else applyUnguarded(p);   // not zeroed: the limits mean nothing yet
         targetDeg = Double.NaN;
         status = !homed ? "Plain power (not zeroed: no limits!)" : travelLimited ? "At travel limit" : "Plain power";
     }
@@ -272,7 +301,7 @@ public final class Turret {
         Sample sample = captureSample(now - age);
         if (sample == null) return;
         lastFrame = stamp;
-        tracker.update(frame, blue, now, LENS_FORWARD_IN * 0.0254, LENS_RIGHT_IN * 0.0254);
+        tracker.update(frame, blue, now, LimelightMount.FORWARD_METERS, LimelightMount.RIGHT_METERS);
         updateHiveMotion(frame, blue, sample.time);
         if (!tracker.isVisible()) return;
         if (!tracker.isCellUp() || hiveMotion.state(now) != HiveMotion.State.STABLE) {
@@ -387,22 +416,46 @@ public final class Turret {
     // Travel and PID
     // =====================================================================
 
-    /** The angle equal to {@code direction} (mod 360) inside the travel that is closest to {@code from}. */
+    private static double minAngle() { return Math.toRadians(minDegrees()); }
+
+    private static double maxAngle() { return Math.toRadians(maxDegrees()); }
+
+    /**
+     * The angle equal to {@code direction} (mod 360) inside the limits that is the shortest move from {@code from}.
+     * Once a way round is chosen it is kept unless the other way is clearly (30 degrees) shorter, so a target near
+     * "directly behind" cannot make the turret flip back and forth. If no matching angle fits (limits narrower than
+     * a full turn), the nearest limit is used.
+     */
     private double closestInTravel(double direction, double from) {
+        double lo = minAngle(), hi = maxAngle();
         double best = Double.NaN;
         for (int k = -3; k <= 3; k++) {
             double candidate = direction + k * 2 * Math.PI;
-            if (candidate < minAngle || candidate > maxAngle) continue;
+            if (candidate < lo || candidate > hi) continue;
             if (Double.isNaN(best) || Math.abs(candidate - from) < Math.abs(best - from)) best = candidate;
         }
-        return Double.isNaN(best) ? Math.max(minAngle, Math.min(maxAngle, direction)) : best;
+        if (Double.isNaN(best)) {
+            // Unreachable direction: wait at whichever limit is the shorter way round to it.
+            double toHi = Math.abs(wrap(direction - hi)), toLo = Math.abs(wrap(direction - lo));
+            return toHi <= toLo ? hi : lo;
+        }
+        double previous = Math.toRadians(targetDeg);
+        if (Double.isFinite(previous) && Math.abs(previous - best) > Math.PI) {
+            for (int k = -3; k <= 3; k++) {
+                double candidate = direction + k * 2 * Math.PI;
+                if (candidate < lo || candidate > hi || Math.abs(candidate - previous) > Math.PI / 2) continue;
+                if (Math.abs(candidate - from) < Math.abs(best - from) + Math.toRadians(30)) best = candidate;
+            }
+        }
+        return best;
     }
 
     /** Past a limit: the same direction one turn back (290 -> -70 style). */
     private double wrapPastLimit(double angle) {
-        if (angle > maxAngle) angle -= 2 * Math.PI;
-        if (angle < minAngle) angle += 2 * Math.PI;
-        return Math.max(minAngle, Math.min(maxAngle, angle));
+        double lo = minAngle(), hi = maxAngle();
+        if (angle > hi) angle -= 2 * Math.PI;
+        if (angle < lo) angle += 2 * Math.PI;
+        return Math.max(lo, Math.min(hi, angle));
     }
 
     /** One PID step toward {@code target} (radians, already inside the travel). Call every loop. */
@@ -439,9 +492,58 @@ public final class Turret {
         lastPidTime = Double.NaN;
     }
 
+    /**
+     * Every power command goes through here, so the turret can never be driven past a limit:
+     * <ul>
+     *   <li>at or past a limit: no power outward (power back inward is allowed)</li>
+     *   <li>inside the last SLOW_ZONE_DEGREES: outward power fades to 0 at the limit</li>
+     *   <li>moving outward too fast to stop in the room left: outward power is cut (the motor brakes)</li>
+     * </ul>
+     */
     private void applyPower(double power) {
+        if (!Double.isFinite(power)) power = 0;
+        if (homed && power != 0) {
+            double angle = getAngleDegrees();
+            double speed = getSpeedDegreesPerSecond();
+            double room = power > 0 ? maxDegrees() - angle : angle - minDegrees();   // degrees left that way
+            double outwardSpeed = power > 0 ? speed : -speed;
+            double stopping = Math.max(0, outwardSpeed) * STOP_TIME_SEC;
+            if (room <= 0 || stopping >= room) {
+                power = 0;
+            } else if (room < SLOW_ZONE_DEGREES) {
+                double fade = room / SLOW_ZONE_DEGREES;
+                power = Math.copySign(Math.min(Math.abs(power), Math.max(MIN_CREEP_POWER, MAX_POWER * fade)), power);
+            }
+        }
+        applyUnguarded(power);
+    }
+
+    private void applyUnguarded(double power) {
         lastPower = power;
         motor.setPower(power);
+    }
+
+    /** Distance to the nearer limit, degrees (negative = past it). NaN before the zero is set. */
+    public double getRoomToLimitDegrees() {
+        if (!homed) return Double.NaN;
+        double angle = getAngleDegrees();
+        return Math.min(maxDegrees() - angle, angle - minDegrees());
+    }
+
+    /** Test OpMode: saves the LEFT (counter-clockwise) limit LIMIT_SAFETY_DEG inside the current angle. */
+    public boolean setLeftLimitHere() {
+        double angle = getAngleDegrees();
+        if (!homed || angle <= LIMIT_SAFETY_DEG + 5) return false;
+        LEFT_LIMIT_DEG = Math.min(MAX_LIMIT_DEG, angle - LIMIT_SAFETY_DEG);
+        return true;
+    }
+
+    /** Test OpMode: saves the RIGHT (clockwise) limit LIMIT_SAFETY_DEG inside the current angle. */
+    public boolean setRightLimitHere() {
+        double angle = getAngleDegrees();
+        if (!homed || angle >= -(LIMIT_SAFETY_DEG + 5)) return false;
+        RIGHT_LIMIT_DEG = Math.min(MAX_LIMIT_DEG, -angle - LIMIT_SAFETY_DEG);
+        return true;
     }
 
     // =====================================================================
@@ -462,6 +564,9 @@ public final class Turret {
     public boolean isTravelLimited() { return travelLimited; }
 
     public String getStatus() { return status; }
+
+    /** True once the camera has found our cell (the turret then keeps aiming at it with odometry). */
+    public boolean hasTarget() { return targetCell >= 0; }
 
     /** Feeding gate: the turret is within AIM_FIRE_TOLERANCE_DEGREES of where it is aiming. */
     public boolean isAimed() {

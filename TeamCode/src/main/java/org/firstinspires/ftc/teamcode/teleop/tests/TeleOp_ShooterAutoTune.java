@@ -29,9 +29,16 @@ import java.util.Locale;
  * kI and kD are set to 0 (a flywheel with good feedforward does not need them) and voltage compensation ON.
  *
  * <p>You cannot save a FAIL. Stopping the OpMode, pressing B, or a FAIL always puts the old numbers back.
- * The "Shooter Tuner (ADVANCED, manual)" OpMode is still there for fine adjustments.
+ *
+ * <p>FINE TUNE (press Y on the start screen or after a PASS): change any number by hand and test it at once.
+ * <pre>
+ *   D-pad up/down     pick a number          D-pad right/left  change it (hold LB = 10x, RB = 1/10)
+ *   X                 flywheel on/off        Y                 "ball test": cuts power 0.12 s, times the recovery
+ *   RT (hold)         fire real balls        LT / LB           intake on / off    Back = clear the ball list
+ *   A                 SAVE                   B                 throw changes away (back to the saved numbers)
+ * </pre>
  */
-@TeleOp(name = "Shooter Auto Tune (EASY)", group = "Tuning")
+@TeleOp(name = "Shooter Tune (EASY + fine tune)", group = "Setup")
 public class TeleOp_ShooterAutoTune extends OpMode {
     // Feedforward test
     private static final double CHECK_POWER = 0.35, CHECK_SEC = 1.5, MIN_CHECK_SPEED = 150;
@@ -53,7 +60,7 @@ public class TeleOp_ShooterAutoTune extends OpMode {
     private final Intake intake = new Intake();
     private final ElapsedTime timer = new ElapsedTime(), backTimer = new ElapsedTime();
 
-    private enum Phase { READY, CHECK, FEEDFORWARD, TRIAL_SETTLE, TRIAL_DIP, TRIAL_RECOVER, DONE, SAVED }
+    private enum Phase { READY, CHECK, FEEDFORWARD, TRIAL_SETTLE, TRIAL_DIP, TRIAL_RECOVER, DONE, SAVED, FINE }
     private enum Stage { KP, BANG }
     private Phase phase = Phase.READY;
     private Stage stage = Stage.KP;
@@ -84,6 +91,17 @@ public class TeleOp_ShooterAutoTune extends OpMode {
     private final List<Double> ballSpeeds = new ArrayList<>();
     private String lastStatus = "";
 
+    // Fine tune
+    private static final String[] FINE = {
+            "kS", "kV", "kP", "Bang-bang on below", "Bang-bang off below", "Bang-bang", "kI", "kD", "Voltage comp"
+    };
+    private int fineSelected;
+    private boolean fineRunning;
+    private int dipStage;   // 0 = none, 1 = power cut, 2 = recovering
+    private double dipOvershoot;
+    private String dipResult = "";
+    private final ElapsedTime dipTimer = new ElapsedTime(), dipBandTimer = new ElapsedTime();
+
     @Override
     public void init() {
         RobotSettings.ensureLoaded();
@@ -105,15 +123,21 @@ public class TeleOp_ShooterAutoTune extends OpMode {
                 if (gamepad1.dpadUpWasPressed() | gamepad2.dpadUpWasPressed()) testSpeed = Math.min(2200, testSpeed + 50);
                 if (gamepad1.dpadDownWasPressed() | gamepad2.dpadDownWasPressed()) testSpeed = Math.max(600, testSpeed - 50);
                 if (a) beginCheck();
+                if (gamepad1.yWasPressed() | gamepad2.yWasPressed()) beginFine();
                 break;
             case CHECK: checkStep(); break;
             case FEEDFORWARD: feedforwardStep(); break;
             case TRIAL_SETTLE: case TRIAL_DIP: case TRIAL_RECOVER: trialStep(); break;
             case DONE:
                 if (a && problems.isEmpty()) save();
+                if ((gamepad1.yWasPressed() | gamepad2.yWasPressed()) && problems.isEmpty()) beginFine();
                 ballCheck();
                 break;
-            case SAVED: ballCheck(); break;
+            case SAVED:
+                if (gamepad1.yWasPressed() | gamepad2.yWasPressed()) beginFine();
+                ballCheck();
+                break;
+            case FINE: fineStep(a); break;
             default: break;
         }
         if (b && phase != Phase.READY && phase != Phase.SAVED) restore("Stopped: the old numbers are back.");
@@ -418,10 +442,91 @@ public class TeleOp_ShooterAutoTune extends OpMode {
         }
         if (gamepad1.left_trigger > 0.5 || gamepad2.left_trigger > 0.5) intake.start();
         else if (gamepad1.left_bumper || gamepad2.left_bumper) intake.stop();
-        if (gamepad1.xWasPressed() | gamepad2.xWasPressed()) ballSpeeds.clear();
+        if (gamepad1.backWasPressed() | gamepad2.backWasPressed()) ballSpeeds.clear();
         String status = shooter.getShooterStatus();
         if ("Shooting".equals(status) && !"Shooting".equals(lastStatus)) ballSpeeds.add(shooter.getLastSpeed());
         lastStatus = status;
+    }
+
+    // ------------------------------------------------------------------ fine tune
+    private void beginFine() {
+        shooter.setTuneMode(Shooter.TuneMode.NORMAL);
+        shooter.setAutoTarget(testSpeed);
+        shooter.spinUp();
+        fineRunning = true;
+        dipStage = 0;
+        dipResult = "";
+        phase = Phase.FINE;
+        message = "FINE TUNE: changes are tried at once. A = save, B = throw away.";
+    }
+
+    private void fineStep(boolean save) {
+        boolean up = gamepad1.dpadUpWasPressed() | gamepad2.dpadUpWasPressed();
+        boolean down = gamepad1.dpadDownWasPressed() | gamepad2.dpadDownWasPressed();
+        int dir = ((gamepad1.dpadRightWasPressed() | gamepad2.dpadRightWasPressed()) ? 1 : 0)
+                - ((gamepad1.dpadLeftWasPressed() | gamepad2.dpadLeftWasPressed()) ? 1 : 0);
+        if (up) fineSelected = (fineSelected + FINE.length - 1) % FINE.length;
+        if (down) fineSelected = (fineSelected + 1) % FINE.length;
+        RobotSettings.Setting setting = RobotSettings.find("Shooter PIDF", FINE[fineSelected]);
+        if (dir != 0 && setting != null) {
+            if (setting.kind == RobotSettings.Kind.BOOL) {
+                setting.set(dir > 0 ? 1 : 0);
+            } else {
+                double step = setting.step;
+                if (gamepad1.left_bumper || gamepad2.left_bumper) step *= 10;
+                if (gamepad1.right_bumper || gamepad2.right_bumper) step /= 10;
+                setting.set(setting.get() + dir * step);
+            }
+            message = setting.label + " = " + setting.text() + "  (not saved yet: A)";
+        }
+        if (gamepad1.xWasPressed() | gamepad2.xWasPressed()) {
+            fineRunning = !fineRunning;
+            dipStage = 0;
+            shooter.setTuneMode(Shooter.TuneMode.NORMAL);
+            if (fineRunning) {
+                shooter.setAutoTarget(testSpeed);
+                shooter.spinUp();
+            } else {
+                shooter.stop();
+            }
+        }
+        if ((gamepad1.yWasPressed() | gamepad2.yWasPressed()) && fineRunning && dipStage == 0) {
+            shooter.setTuneMode(Shooter.TuneMode.OPEN_LOOP);
+            shooter.setOpenLoopPower(0);
+            dipStage = 1;
+            dipTimer.reset();
+            dipResult = "testing...";
+        }
+        double err = shooter.getLastSpeed() - testSpeed;
+        if (dipStage == 1 && dipTimer.seconds() >= KP_DIP_SEC) {
+            shooter.setTuneMode(Shooter.TuneMode.NORMAL);
+            dipStage = 2;
+            dipTimer.reset();
+            dipBandTimer.reset();
+            dipOvershoot = 0;
+        } else if (dipStage == 2) {
+            dipOvershoot = Math.max(dipOvershoot, err);
+            if (Math.abs(err) > BACK_BAND) dipBandTimer.reset();
+            if (dipBandTimer.seconds() >= BACK_HOLD_SEC) {
+                double back = dipTimer.seconds() - BACK_HOLD_SEC;
+                dipResult = String.format(Locale.US, "back to speed in %.2f s, overshoot %.0f  %s", back, dipOvershoot,
+                        dipOvershoot > MAX_OVERSHOOT ? "- too much: lower kP or raise 'off below'"
+                                : back > 0.6 ? "- slow: raise kP or lower 'on below'" : "- good");
+                dipStage = 0;
+            } else if (dipTimer.seconds() > RESPONSE_LIMIT_SEC) {
+                dipResult = "did not get back to speed in 2 s: raise kV or kP";
+                dipStage = 0;
+            }
+        }
+        if (dipStage == 0) ballCheck();
+        if (save) {
+            if (RobotSettings.save()) {
+                rememberOld();
+                message = "SAVED. Every OpMode uses these numbers now.";
+            } else {
+                message = "Could not save: " + RobotSettings.problem();
+            }
+        }
     }
 
     // ------------------------------------------------------------------ screen
@@ -432,6 +537,7 @@ public class TeleOp_ShooterAutoTune extends OpMode {
                 telemetry.addLine("1. No balls in the shooter. Hands clear of the flywheel.");
                 telemetry.addLine("2. D-pad up/down: your most used shooting speed.");
                 telemetry.addLine("3. Press A and wait (about 1.5 minutes).");
+                telemetry.addLine("   (Y = skip to FINE TUNE with the saved numbers)");
                 telemetry.addData("Tune speed", "%.0f ticks/s", testSpeed);
                 if (shooter.getBatteryVoltage() < 12.3) {
                     telemetry.addLine("Battery is low: it still works, but a charged battery gives cleaner results.");
@@ -447,6 +553,19 @@ public class TeleOp_ShooterAutoTune extends OpMode {
             case TRIAL_SETTLE: case TRIAL_DIP: case TRIAL_RECOVER:
                 telemetry.addLine(String.format(Locale.US, "Step %s  try %d of %d",
                         stage == Stage.KP ? "3/4  kP" : "4/4  bang-bang", trialIndex + 1, tries().length));
+                break;
+            case FINE:
+                telemetry.addLine("FINE TUNE | D-pad pick/change (LB x10, RB /10) | X wheel on/off | Y ball test");
+                telemetry.addLine("RT fire, LT/LB intake | A SAVE | B throw away");
+                for (int i = 0; i < FINE.length; i++) {
+                    RobotSettings.Setting s = RobotSettings.find("Shooter PIDF", FINE[i]);
+                    if (s != null) telemetry.addData((i == fineSelected ? ">> " : "   ") + s.label, s.text());
+                }
+                RobotSettings.Setting current = RobotSettings.find("Shooter PIDF", FINE[fineSelected]);
+                if (current != null) telemetry.addLine(current.help);
+                telemetry.addData("Ball test", dipResult.isEmpty() ? "press Y with the wheel running" : dipResult);
+                telemetry.addData("Power / control", "%.2f  %s", shooter.getLastPower(),
+                        fineRunning ? "running" : "off (X)");
                 break;
             default: break;
         }

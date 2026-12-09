@@ -4,7 +4,7 @@ import com.qualcomm.robotcore.hardware.DcMotorSimple;
 
 /**
  * Direction of every motor and servo on the robot, in ONE place. Each one can be flipped from the Driver Station:
- * Robot Settings OpMode > "Motor directions" (or the Motor/Servo Tester OpMode, B button). TeleOp, autonomous,
+ * Robot Settings OpMode > Motor directions (also on its short list). TeleOp, autonomous,
  * the Pedro follower and the test OpModes all read these, so one flip fixes it everywhere.
  *
  * <p>true = REVERSE, false = FORWARD. The values below are the code defaults.

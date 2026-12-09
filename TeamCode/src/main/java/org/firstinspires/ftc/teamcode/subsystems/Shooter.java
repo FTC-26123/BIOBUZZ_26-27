@@ -118,7 +118,7 @@ public class Shooter {
     private boolean voltageRead = false;
 
     // ---------------------- Flywheel gains (normalized at 12 V) ----------------------
-    // All start at 0: tune them with the "Shooter Auto Tune (EASY)" OpMode, which saves them to
+    // All start at 0: tune them with the "Shooter Tune (EASY + fine tune)" OpMode, which saves them to
     // Robot Settings > Shooter PIDF. The saved values are the ones every OpMode uses (no rebuild needed).
     // Flywheel control as in "PID Control Full Course: Flywheels" (B. Pratt):
     //   power = kS + kV x target + kP x error + kI x sum(error) - kD x d(speed)/dt

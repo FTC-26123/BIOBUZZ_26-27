@@ -202,14 +202,24 @@ public final class RobotSettings {
                 () -> ShotConfig.RED_FIRST_TAG, v -> ShotConfig.RED_FIRST_TAG = (int) v);
         num(g, "Pitch deg", 0.5, -90, 90, "Camera tilt above level",
                 () -> LimelightMount.PITCH_DEGREES, v -> LimelightMount.PITCH_DEGREES = v);
-        num(g, "Forward in", 0.25, -30, 30, "Robot centre forward to the lens (inches)",
+        num(g, "Forward in", 0.25, -30, 30, "Turret pivot forward to the lens (inches, turret pointing forward)",
                 () -> LimelightMount.FORWARD_METERS / .0254, v -> LimelightMount.FORWARD_METERS = v * .0254);
-        num(g, "Right in", 0.25, -30, 30, "Lens right of the centre line (inches, left is negative)",
+        num(g, "Right in", 0.25, -30, 30, "Lens right of the turret pivot (inches, left is negative)",
                 () -> LimelightMount.RIGHT_METERS / .0254, v -> LimelightMount.RIGHT_METERS = v * .0254);
         num(g, "Height in", 0.25, 0, 40, "Floor to lens centre (inches)",
                 () -> LimelightMount.HEIGHT_METERS / .0254, v -> LimelightMount.HEIGHT_METERS = v * .0254);
 
         g = "Turret";
+        num(g, "Left limit deg", 1, 5, Turret.MAX_LIMIT_DEG,
+                "Furthest it may turn LEFT (counter-clockwise) from forward. Set it in Turret Test + Tune",
+                () -> Turret.LEFT_LIMIT_DEG, v -> Turret.LEFT_LIMIT_DEG = v);
+        num(g, "Right limit deg", 1, 5, Turret.MAX_LIMIT_DEG,
+                "Furthest it may turn RIGHT (clockwise) from forward. Set it in Turret Test + Tune",
+                () -> Turret.RIGHT_LIMIT_DEG, v -> Turret.RIGHT_LIMIT_DEG = v);
+        num(g, "Slow zone deg", 1, 5, 60, "Outward power fades to 0 over this many degrees before a limit",
+                () -> Turret.SLOW_ZONE_DEGREES, v -> Turret.SLOW_ZONE_DEGREES = v);
+        bool(g, "Fire only when aimed", "Match TeleOp: balls feed only when the turret is on target",
+                () -> Turret.FIRE_ONLY_WHEN_AIMED, v -> Turret.FIRE_ONLY_WHEN_AIMED = v);
         num(g, "kP", 0.001, 0, 1, "Power per degree of error. Tune FIRST (Turret Test + Tune OpMode)",
                 () -> Turret.kP, v -> Turret.kP = v);
         num(g, "kD", 0.0001, 0, 1, "Damping per degree/sec. Add after kP if it overshoots",
@@ -228,10 +238,6 @@ public final class RobotSettings {
                 () -> Turret.PIVOT_FORWARD_IN, v -> Turret.PIVOT_FORWARD_IN = v);
         num(g, "Pivot left in", 0.25, -30, 30, "Robot centre left to the turret pivot",
                 () -> Turret.PIVOT_LEFT_IN, v -> Turret.PIVOT_LEFT_IN = v);
-        num(g, "Lens forward in", 0.25, -30, 30, "Turret pivot forward to the Limelight lens",
-                () -> Turret.LENS_FORWARD_IN, v -> Turret.LENS_FORWARD_IN = v);
-        num(g, "Lens right in", 0.25, -30, 30, "Turret pivot right to the Limelight lens",
-                () -> Turret.LENS_RIGHT_IN, v -> Turret.LENS_RIGHT_IN = v);
 
         g = "Aim";
         num(g, "Aim kP", 0.001, 0, 1, "Tune FIRST with kD = 0: raise until it overshoots, then back off",

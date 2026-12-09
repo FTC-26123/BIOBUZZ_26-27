@@ -50,6 +50,10 @@ public final class TargetTracker {
     private double tagHeightInches = Double.NaN;
     private int[] tagIds = new int[0];
     private double[] tagForwardMeters = new double[0], tagRightMeters = new double[0];
+    /** Where each visible tag says the cluster centre is (its own position minus its known offset), inches. */
+    private double[] tagCentreForwardIn = new double[0], tagCentreRightIn = new double[0];
+    private double centreSpreadInches = Double.NaN;
+    private int otherAllianceTags = 0, frameTags = 0;
 
     /** One visible tag of ours, in the robot frame. */
     private static final class Tag {
@@ -78,6 +82,10 @@ public final class TargetTracker {
         tagRightMeters = new double[0];
         cameraTxDeg = cameraTyDeg = Double.NaN;
         aimForwardInches = aimRightInches = Double.NaN;
+        tagCentreForwardIn = new double[0];
+        tagCentreRightIn = new double[0];
+        centreSpreadInches = Double.NaN;
+        otherAllianceTags = frameTags = 0;
 
         List<LLResultTypes.FiducialResult> raw = null;
         if (frame != null && frame.isValid() && frame.getStaleness() <= ShotConfig.MAX_FRAME_AGE_MS
@@ -91,8 +99,12 @@ public final class TargetTracker {
         for (int c = 0; c < cells; c++) byCell.add(new ArrayList<>());
         if (raw != null) {
             for (LLResultTypes.FiducialResult r : raw) {
+                frameTags++;
                 int index = r.getFiducialId() - first;
-                if (index < 0 || index >= cells * per) continue;
+                if (index < 0 || index >= cells * per) {
+                    otherAllianceTags++;   // not ours: never used
+                    continue;
+                }
                 double[] pos = robotFrameInches(r.getTargetPoseCameraSpace(), lensForward, lensRight);
                 if (pos == null) continue;
                 Tag t = new Tag();
@@ -178,12 +190,25 @@ public final class TargetTracker {
             }
         }
 
-        // 4) Cluster centre: each tag minus its own known offset along the sticker, averaged.
+        // 4) Cluster centre: each tag minus its own known offset along the sticker, averaged. The Limelight's own
+        // "target centre" is never used (it jumps when a tag flickers in or out); each tag votes for the centre.
         double[] centre = new double[3];
-        for (Tag t : tags) {
-            centre[0] += (t.pos[0] - t.offset * lF) / n;
-            centre[1] += (t.pos[1] - t.offset * lR) / n;
+        tagCentreForwardIn = new double[n];
+        tagCentreRightIn = new double[n];
+        for (int i = 0; i < n; i++) {
+            Tag t = tags.get(i);
+            tagCentreForwardIn[i] = t.pos[0] - t.offset * lF;
+            tagCentreRightIn[i] = t.pos[1] - t.offset * lR;
+            centre[0] += tagCentreForwardIn[i] / n;
+            centre[1] += tagCentreRightIn[i] / n;
             centre[2] += t.pos[2] / n;
+        }
+        centreSpreadInches = 0;
+        for (int i = 0; i < n; i++) {
+            for (int j = i + 1; j < n; j++) {
+                centreSpreadInches = Math.max(centreSpreadInches, Math.hypot(tagCentreForwardIn[i] - tagCentreForwardIn[j],
+                        tagCentreRightIn[i] - tagCentreRightIn[j]));
+            }
         }
         tagHeightInches = centre[2];
         clusterDistanceInches = Math.hypot(centre[0], centre[1]);
@@ -248,6 +273,20 @@ public final class TargetTracker {
         Arrays.sort(sorted);
         return sorted[historyCount / 2];
     }
+
+    /** Per visible tag (same order as {@link #getTagIds()}): the cluster centre that tag implies, inches. */
+    public double[] getTagCentreForwardInches() { return tagCentreForwardIn.clone(); }
+
+    public double[] getTagCentreRightInches() { return tagCentreRightIn.clone(); }
+
+    /** Largest disagreement between the tags' centre estimates, inches (0 with one tag, NaN with none). */
+    public double getCentreSpreadInches() { return centreSpreadInches; }
+
+    /** Tags in the last frame that belong to the other alliance (ignored). */
+    public int getOtherAllianceTagCount() { return otherAllianceTags; }
+
+    /** All tags the Limelight reported in the last frame. */
+    public int getFrameTagCount() { return frameTags; }
 
     public double getAimForwardInches() { return aimForwardInches; }
 

@@ -14,11 +14,16 @@ import org.firstinspires.ftc.teamcode.subsystems.MatchTime;
 import org.firstinspires.ftc.teamcode.subsystems.Limelight;
 import org.firstinspires.ftc.teamcode.subsystems.MecanumDrive;
 import org.firstinspires.ftc.teamcode.subsystems.Shooter;
+import org.firstinspires.ftc.teamcode.subsystems.TurretAim;
 
 /**
  * Standard dual-controller TeleOp OpMode for competition driving.
  * Driver 1 controls Mecanum driving, speed multiplier switching, and AprilTag auto-rotation.
  * Driver 2 controls intake roller/windmill, shooter flywheel speeds, and servo gate release.
+ *
+ * <p>TURRET: point it STRAIGHT FORWARD before INIT. It then tracks our cell by itself the whole match (Limelight
+ * to find it, odometry to stay on it while driving). G2 right stick left/right turns it by hand while pushed (stick right = clockwise). With "Fire only when aimed" on
+ * (Robot Settings), balls feed only when the turret is on target.
  *
  * <p>Shared code only: run the Blue or Red version (TeleOp_Blue_* / TeleOp_Red_*), which fixes the alliance.
  */
@@ -39,6 +44,8 @@ public abstract class TeleOp_BaseCode extends OpMode {
     public AutoShot autoShot = new AutoShot();
     /** Blinkin status lights ("led"). Colour meanings are listed in Leds.java. */
     public Leds leds = new Leds();
+    /** Turret auto-aim (does nothing if no "turret" motor is configured). */
+    public TurretAim turretAim = new TurretAim();
 
     /**
      * Initializes hardware mapping and subsystem dependencies.
@@ -53,6 +60,7 @@ public abstract class TeleOp_BaseCode extends OpMode {
         leds.init(hardwareMap);        // does nothing if the Blinkin is missing
         shooter.init(hardwareMap, intake);
         driveTrain.enablePositionHold(hardwareMap);
+        turretAim.init(hardwareMap);   // the turret must point straight forward now
         bulkFrame = BulkReads.manual(hardwareMap);
     }
 
@@ -65,6 +73,7 @@ public abstract class TeleOp_BaseCode extends OpMode {
         autoShot.selectAlliance(gamepad1, telemetry);
         leds.showInit(autoShot, TeleOpRuntime.seconds());
         leds.addTelemetry(telemetry);
+        telemetry.addData("Turret", turretAim.initText());
         telemetry.update();
     }
 
@@ -92,6 +101,9 @@ public abstract class TeleOp_BaseCode extends OpMode {
         // Limelight vision & AprilTag alignment updates
         boolean aim = aimButton();
         autoShot.update(aim);
+        turretAim.update(driveTrain.readPose(), limelight.getLastResult(), blueAlliance(), -gamepad2.right_stick_x,
+                TeleOpRuntime.seconds());
+        if (!turretAim.feedAllowed()) shooter.setFeedPermit(false);
         aprilTagAlignment.update();
         handleAutoRotation(aim);
         // handleAutoStrafe(gamepad1);
@@ -122,6 +134,7 @@ public abstract class TeleOp_BaseCode extends OpMode {
                 shooter.getTargetLaunchPower(), shooter.isReady() ? "READY" : shooter.isRunning() ? "..." : "off");
         if (intake.isJammed()) telemetry.addLine("!! FEED JAMMED - eject with Back, then fire again !!");
         autoShot.addTelemetry(telemetry);
+        turretAim.addTelemetry(telemetry);
 
         telemetry.addData("Runtime:", TeleOpRuntime.seconds());
         telemetry.setMsTransmissionInterval(30);
@@ -136,6 +149,7 @@ public abstract class TeleOp_BaseCode extends OpMode {
             bulkFrame = null;
         }
         driveTrain.stop();
+        turretAim.stop();
         autoShot.stop();
     }
 
@@ -213,7 +227,7 @@ public abstract class TeleOp_BaseCode extends OpMode {
     }
 
     private void handleAutoRotation(boolean aim) {
-        if (aim) {
+        if (aim && !turretAim.isAvailable()) {   // with a turret, the turret aims and the robot does not turn
             aprilTagAlignment.autoRotate();
         } else {
             aprilTagAlignment.setManualRotation();
