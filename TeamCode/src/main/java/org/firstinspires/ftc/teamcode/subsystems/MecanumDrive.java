@@ -1,5 +1,6 @@
 package org.firstinspires.ftc.teamcode.subsystems;
 
+import com.pedropathing.math.Pose;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.hardware.Gamepad;
@@ -73,6 +74,11 @@ public class MecanumDrive {
     /** The TeleOp position hold, or null if it is not enabled / not available. */
     public TeleOpPositionHold getPositionHold() { return positionHold; }
 
+    /** Reads the latest Pinpoint pose (returns null if position hold / Pinpoint is unavailable). */
+    public Pose readPose() {
+        return positionHold != null ? positionHold.readPose() : null;
+    }
+
     public String getPositionHoldStatus() {
         return positionHold == null ? holdUnavailable : positionHold.getStatus();
     }
@@ -108,10 +114,7 @@ public class MecanumDrive {
         backLeftMotor = hwMap.get(DcMotor.class, "backLeftMotor");
         backRightMotor = hwMap.get(DcMotor.class, "backRightMotor");
 
-        frontLeftMotor.setDirection(DcMotor.Direction.REVERSE);
-        backLeftMotor.setDirection(DcMotor.Direction.REVERSE);
-        frontRightMotor.setDirection(DcMotor.Direction.FORWARD);
-        backRightMotor.setDirection(DcMotor.Direction.FORWARD);
+        MotorDirections.applyDrive(frontLeftMotor, frontRightMotor, backLeftMotor, backRightMotor);
 
         frontLeftMotor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
         frontRightMotor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
@@ -125,10 +128,7 @@ public class MecanumDrive {
         backLeftMotor = hwMap.get(DcMotor.class, "backLeftMotor");
         backRightMotor = hwMap.get(DcMotor.class, "backRightMotor");
 
-        frontLeftMotor.setDirection(DcMotor.Direction.REVERSE);
-        backLeftMotor.setDirection(DcMotor.Direction.REVERSE);
-        frontRightMotor.setDirection(DcMotor.Direction.FORWARD);
-        backRightMotor.setDirection(DcMotor.Direction.FORWARD);
+        MotorDirections.applyDrive(frontLeftMotor, frontRightMotor, backLeftMotor, backRightMotor);
 
         frontLeftMotor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
         frontRightMotor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
@@ -166,10 +166,7 @@ public class MecanumDrive {
         backLeftMotor = hwMap.get(DcMotor.class, "backLeftMotor");
         backRightMotor = hwMap.get(DcMotor.class, "backRightMotor");
 
-        frontLeftMotor.setDirection(DcMotor.Direction.REVERSE);
-        backLeftMotor.setDirection(DcMotor.Direction.REVERSE);
-        frontRightMotor.setDirection(DcMotor.Direction.FORWARD);
-        backRightMotor.setDirection(DcMotor.Direction.FORWARD);
+        MotorDirections.applyDrive(frontLeftMotor, frontRightMotor, backLeftMotor, backRightMotor);
 
         frontLeftMotor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
         frontRightMotor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
@@ -231,6 +228,14 @@ public class MecanumDrive {
      */
     public double getSpeedMultiplier() {
         return speedMultiplier;
+    }
+
+    /**
+     * Picks one of the speed presets by index (0 = 25%, 1 = 50%, 2 = 75%, 3 = 100%).
+     */
+    public void setSpeedIndex(int index) {
+        drivingSpeedsIndex = Math.max(0, Math.min(drivingSpeeds.length - 1, index));
+        setSpeedMultiplier(drivingSpeeds[drivingSpeedsIndex]);
     }
 
     /**

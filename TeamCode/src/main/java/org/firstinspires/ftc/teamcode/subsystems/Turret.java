@@ -6,8 +6,8 @@ import com.qualcomm.hardware.limelightvision.LLResult;
 import com.qualcomm.hardware.limelightvision.LLResultTypes;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
-import com.qualcomm.robotcore.hardware.DcMotorSimple;
 
+import org.firstinspires.ftc.robotcore.external.Telemetry;
 import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.Pose3D;
 import org.firstinspires.ftc.robotcore.external.navigation.Position;
@@ -44,13 +44,13 @@ public final class Turret {
     public static double kS = 0;
     public static double MAX_POWER = 0.4;
     public static double TOLERANCE_DEGREES = 0.5;
+    /** TeleOp fire gate: feed only when the turret is this close to its aim. */
+    public static double AIM_FIRE_TOLERANCE_DEGREES = 3.0;
     public static double I_ZONE_DEGREES = 10;
     /** Joystick speed: full stick moves the target this many degrees per second. */
     public static double MANUAL_DEGREES_PER_SECOND = 90;
     /** Plain-power joystick limit while kP is 0. */
     public static double RAW_MAX_POWER = 0.3;
-    /** Flip if positive power turns the turret clockwise. */
-    public static boolean REVERSED = false;
     /** Inches. Pivot from Pedro's chassis origin; lens from the turret pivot. */
     public static double PIVOT_FORWARD_IN = 0, PIVOT_LEFT_IN = 0, LENS_FORWARD_IN = 0, LENS_RIGHT_IN = 0;
 
@@ -92,7 +92,7 @@ public final class Turret {
     private int loweredCell = -1;
     private double loweredSince = Double.NaN, lastLowered = Double.NEGATIVE_INFINITY;
 
-    /** Uses the saved Robot Settings (direction, offsets, gains). */
+    /** Uses the saved Robot Settings (Motor directions > Turret reversed, Turret > offsets and gains). */
     public Turret(DcMotorEx motor) {
         RobotSettings.ensureLoaded();
         if (!finite(PIVOT_FORWARD_IN, PIVOT_LEFT_IN, LENS_FORWARD_IN, LENS_RIGHT_IN)) {
@@ -103,7 +103,7 @@ public final class Turret {
         this.minAngle = Math.toRadians(MIN_DEGREES);
         this.maxAngle = Math.toRadians(MAX_DEGREES);
         motor.setPower(0);
-        motor.setDirection(REVERSED ? DcMotorSimple.Direction.REVERSE : DcMotorSimple.Direction.FORWARD);
+        motor.setDirection(MotorDirections.turret());
         motor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
         motor.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);   // our PID sets the power; the encoder still counts
     }
@@ -199,9 +199,22 @@ public final class Turret {
     /** Use an odometry bearing for acquisition. Stable vision can trim the firing bearing. */
     public void update(Pose pose, Velocity velocity, LLResult frame, boolean blue, boolean aim,
                        double fieldBearing, boolean visionTrim) {
+        if (velocity == null) {
+            update(pose, Double.NaN, Double.NaN, Double.NaN, frame, blue, aim, fieldBearing, visionTrim);
+        } else {
+            update(pose, velocity.vx, velocity.vy, velocity.omega, frame, blue, aim, fieldBearing, visionTrim);
+        }
+    }
+
+    /** TeleOp form: robot speed as plain numbers (inches/sec and radians/sec, field frame). */
+    public void update(Pose pose, double vx, double vy, double omega, LLResult frame, boolean blue, boolean aim) {
+        update(pose, vx, vy, omega, frame, blue, aim, Double.NaN, true);
+    }
+
+    private void update(Pose pose, double vx, double vy, double omega, LLResult frame, boolean blue, boolean aim,
+                        double fieldBearing, boolean visionTrim) {
         double now = System.nanoTime() * 1e-9;
-        if (!homed || pose == null || velocity == null || !finite(pose.x(), pose.y(), pose.heading(),
-                velocity.vx, velocity.vy, velocity.omega)) {
+        if (!homed || pose == null || !finite(pose.x(), pose.y(), pose.heading(), vx, vy, omega)) {
             stop();
             history.clear();
             clearTarget();
@@ -231,10 +244,10 @@ public final class Turret {
         }
         manualActive = false;
 
-        double heading = pose.heading() + velocity.omega * LEAD_SEC;
-        double x = pose.x() + velocity.vx * LEAD_SEC + PIVOT_FORWARD_IN * Math.cos(heading)
+        double heading = pose.heading() + omega * LEAD_SEC;
+        double x = pose.x() + vx * LEAD_SEC + PIVOT_FORWARD_IN * Math.cos(heading)
                 - PIVOT_LEFT_IN * Math.sin(heading);
-        double y = pose.y() + velocity.vy * LEAD_SEC + PIVOT_FORWARD_IN * Math.sin(heading)
+        double y = pose.y() + vy * LEAD_SEC + PIVOT_FORWARD_IN * Math.sin(heading)
                 + PIVOT_LEFT_IN * Math.cos(heading);
         double visionBearing = Math.atan2(targetY - y, targetX - x);
         double bearing = fieldBearing;
@@ -449,6 +462,20 @@ public final class Turret {
     public boolean isTravelLimited() { return travelLimited; }
 
     public String getStatus() { return status; }
+
+    /** Feeding gate: the turret is within AIM_FIRE_TOLERANCE_DEGREES of where it is aiming. */
+    public boolean isAimed() {
+        return homed && Double.isFinite(targetDeg) && !travelLimited
+                && Math.abs(targetDeg - getAngleDegrees()) <= AIM_FIRE_TOLERANCE_DEGREES;
+    }
+
+    public void addTelemetry(Telemetry telemetry, boolean showDebug) {
+        telemetry.addData("Turret", status);
+        if (!showDebug) return;
+        telemetry.addData("Turret angle / target", "%.1f / %.1f deg  power %.2f", getAngleDegrees(), targetDeg,
+                lastPower);
+        telemetry.addData("Hive", getHiveState());
+    }
 
     public void stop() {
         applyPower(0);

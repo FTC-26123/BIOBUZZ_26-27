@@ -273,6 +273,16 @@ public final class TeleOpPositionHold {
     /** Apply changed hold settings (stiffness rebuilds the controller; KI, KD and max power are read live). */
     public void refreshTuning() { backend.refresh(); }
 
+    /** Reads the current Pinpoint pose safely (returns null if odometry is not ready). */
+    public Pose readPose() {
+        try {
+            Pose pose = backend.updatePose();
+            return finite(pose) ? pose : null;
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
     static DrivePowers limitPowers(DrivePowers powers) {
         double forward = powers.forward(), strafe = powers.strafe(), turn = powers.turn();
         if (!Double.isFinite(forward) || !Double.isFinite(strafe) || !Double.isFinite(turn)) {

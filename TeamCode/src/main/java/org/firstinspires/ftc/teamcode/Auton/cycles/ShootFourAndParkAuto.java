@@ -36,7 +36,7 @@ public abstract class ShootFourAndParkAuto extends OpMode {
         route=new CycleRoute(startingPoint(),CycleRoute.Strategy.NO_FLOWERS,CycleRoute.Lineup.FOUR_PARK);
         follower=org.firstinspires.ftc.teamcode.pedro.Constants.create(hardwareMap);
         pinpoint=hardwareMap.get(GoBildaPinpointDriver.class,"pinpoint");
-        intake.init(hardwareMap);shooter.init(hardwareMap,intake);
+        intake.init(hardwareMap);shooter.init(hardwareMap,intake);shooter.setMinimumBetweenBallsSeconds(org.firstinspires.ftc.teamcode.Auton.AutoConfig.BETWEEN_BALLS_SEC);
         mechanismsReady=true;
         intakeEncoder=hardwareMap.get(DcMotorEx.class,"intake");
         shooter.stop();intake.stop();
@@ -69,7 +69,8 @@ public abstract class ShootFourAndParkAuto extends OpMode {
     }
     private void startShooting(double now){
         state=State.SHOOT;correcting=false;shotStarted=now;follower.hold(route.shot());
-        shooter.start(); // Default 1500 ticks/s; Shooter owns PIDF and feeder readiness.
+        shooter.setAutoTarget(org.firstinspires.ftc.teamcode.Auton.AutoConfig.AUTO_SHOOTER_SPEED); // 1400 from the shot mark
+        shooter.start(); // Shooter owns PIDF and feeder readiness.
     }
     private void park(String reason){
         shooter.stop();intake.stop();state=State.PARK;result=reason;

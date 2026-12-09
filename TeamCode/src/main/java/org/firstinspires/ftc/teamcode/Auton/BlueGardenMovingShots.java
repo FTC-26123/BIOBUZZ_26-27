@@ -5,7 +5,7 @@ import com.qualcomm.robotcore.eventloop.opmode.Disabled;
 import org.firstinspires.ftc.teamcode.Auton.cycles.CycleRoute;
 import org.firstinspires.ftc.teamcode.Auton.cycles.ThirtySecondAuto;
 
-@Autonomous(name="Blue Moving Shots + Garden + Hive",group="26123 Flowerless")
+@Autonomous(name="Blue Moving Shots + Garden + Hive",group = "26123 Legacy")
 @Disabled // Hidden: replaced by BioBuzzAuto. Delete this line to show this program on the Driver Station again.
 public final class BlueGardenMovingShots extends ThirtySecondAuto {
     @Override protected CycleRoute.Start startingPoint(){return CycleRoute.Start.BLUE_WEST;}

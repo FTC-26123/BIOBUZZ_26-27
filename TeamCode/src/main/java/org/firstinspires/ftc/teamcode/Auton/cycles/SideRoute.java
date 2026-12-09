@@ -2,7 +2,6 @@ package org.firstinspires.ftc.teamcode.Auton.cycles;
 
 import com.pedropathing.math.Pose;
 
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
@@ -13,26 +12,29 @@ import java.util.List;
  *   <li>Basket 1 wall start = the "Basket 1 Shoot 4 and Park" start, shot mark and parking slot.</li>
  *   <li>Basket 2 wall start = the "Basket 2 Wait 15" start, shot mark and parking slot.</li>
  * </ul>
- * Which of the two is the UP side and which flower each uses is decided in AutoConfig, not here.
+ * Which of the two is the UP side is decided in AutoConfig, not here.
  * Each start parks in the half of the parking zone nearer its own starting wall, which leaves the other half
  * for the teammate.
  */
 public final class SideRoute {
     /** true = this robot starts at the "Basket 1" wall mark, false = at the "Basket 2" wall mark. */
     public final boolean blue, basketOneStart;
-    public final Pose initial, shot, park, flower, flowerStandoff;
+    public final Pose initial, shot, park;
+    /**
+     * Shooting from the wall: the start position, turned in place to face the middle of our basket
+     * (the same point the shot mark aims at; only a few degrees from the start heading).
+     */
+    public final Pose wallShot;
+    /** Middle of the RED Basket 1 hive (metres), the point the shot mark aims at. Other baskets are mirrors of it. */
+    private static final double HIVE_AIM_X_M = -.32385, HIVE_AIM_Y_M = -.392176;
     private final CycleRoute upRoute;
     private final DelayedBasketTwoRoute downRoute;
 
     /**
      * @param blue                 alliance
      * @param basketOneStart       true = start at the Basket 1 wall mark, false = at the Basket 2 wall mark
-     * @param flowerRed            flower for this start: {x metres, y metres, facing degrees} for RED
-     * @param driveInBackwards     true = the back of the robot leads into the flower
-     * @param flowerStandoffInches how far back from the flower the robot stops first
      */
-    public SideRoute(boolean blue, boolean basketOneStart, double[] flowerRed, boolean driveInBackwards,
-                     double flowerStandoffInches) {
+    public SideRoute(boolean blue, boolean basketOneStart) {
         this.blue = blue;
         this.basketOneStart = basketOneStart;
         if (basketOneStart) {
@@ -49,16 +51,9 @@ public final class SideRoute {
             shot = downRoute.shot;
             park = downRoute.park;
         }
-        // The stand-off point is straight back from the flower along the direction of the push.
-        double back = Math.max(0, flowerStandoffInches) * .0254;
-        double push = Math.toRadians(flowerRed[2]);
-        double robotHeading = flowerRed[2] + (driveInBackwards ? 180 : 0);
-        flower = pose(flowerRed[0], flowerRed[1], robotHeading);
-        flowerStandoff = pose(flowerRed[0] - back * Math.cos(push), flowerRed[1] - back * Math.sin(push), robotHeading);
-    }
-
-    private Pose pose(double x, double y, double degrees) {
-        return new Pose((blue ? -x : x) / .0254, (blue ? -y : y) / .0254, Math.toRadians(degrees + (blue ? 180 : 0)));
+        double alliance = blue ? -1 : 1, end = basketOneStart ? 1 : -1;
+        double aimX = alliance * HIVE_AIM_X_M / .0254, aimY = alliance * end * HIVE_AIM_Y_M / .0254;
+        wallShot = new Pose(initial.x(), initial.y(), Math.atan2(aimY - initial.y(), aimX - initial.x()));
     }
 
     /** First AprilTag id of the basket this side shoots at (four tags in a row). */
@@ -96,30 +91,6 @@ public final class SideRoute {
                     AutoPaths.START_TO_PARK), from, blue);
         }
         return parkLegs(from);
-    }
-
-    /**
-     * From anywhere to the stand-off point in front of our flower.
-     *
-     * @return the legs, or null if there is no path that stays clear of the frame
-     */
-    public List<AutoPaths.Leg> flowerLegs(Pose from) {
-        try {
-            return AutoPaths.lines("To the flower", from, FrameClearance.path(from, flowerStandoff, blue));
-        } catch (IllegalArgumentException noClearPath) {
-            return null;
-        }
-    }
-
-    /** Leaving the flower: straight back to the stand-off point first (no turning next to the flower bed), then park. */
-    public List<AutoPaths.Leg> parkFromFlowerLegs(Pose from) {
-        List<AutoPaths.Leg> legs = new ArrayList<>();
-        Pose back = new Pose(flowerStandoff.x(), flowerStandoff.y(), from.heading());
-        if (Math.hypot(from.x() - back.x(), from.y() - back.y()) > 1.0) {
-            legs.add(AutoPaths.Leg.line("Back away from the flower", from, back));
-        }
-        legs.addAll(parkLegs(back));
-        return legs;
     }
 
     /** Driving time for a list of legs at the same cautious speed the other programs budget for. */

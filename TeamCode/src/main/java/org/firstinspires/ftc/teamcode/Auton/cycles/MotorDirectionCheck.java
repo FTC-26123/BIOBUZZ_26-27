@@ -1,27 +1,31 @@
 package org.firstinspires.ftc.teamcode.Auton.cycles;
 
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
+
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.hardware.*;
 
 /** Held-control, low-power hardware check independent of cameras and Pedro tuning. */
+@Disabled
 @TeleOp(name="26123 Motor Direction Check",group="26123 Hardware")
 public final class MotorDirectionCheck extends OpMode {
     private CycleMechanisms mechanisms;
     private DcMotorEx intake,shooter;
-    private DcMotor windmill;
+    private DcMotorSimple windmill;   // CRServo
     private DcMotor[] drive;
     @Override public void init(){
         mechanisms=new CycleMechanisms(hardwareMap);
         intake=hardwareMap.get(DcMotorEx.class,"intake");
-        windmill=hardwareMap.get(DcMotor.class,"windmill");
+        windmill=org.firstinspires.ftc.teamcode.subsystems.Intake.findWindmill(hardwareMap);windmill.setDirection(org.firstinspires.ftc.teamcode.subsystems.Intake.windmillDirection());
         shooter=hardwareMap.get(DcMotorEx.class,"shooter");
         drive=new DcMotor[]{hardwareMap.get(DcMotor.class,"frontLeftMotor"),
                 hardwareMap.get(DcMotor.class,"frontRightMotor"),
                 hardwareMap.get(DcMotor.class,"backLeftMotor"),
                 hardwareMap.get(DcMotor.class,"backRightMotor")};
+        org.firstinspires.ftc.teamcode.subsystems.MotorDirections.applyDrive(drive[0],drive[1],drive[2],drive[3]);
+        intake.setDirection(org.firstinspires.ftc.teamcode.subsystems.MotorDirections.intake());
         for(int i=0;i<drive.length;i++){
-            drive[i].setDirection(i%2==0?DcMotorSimple.Direction.REVERSE:DcMotorSimple.Direction.FORWARD);
             drive[i].setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
             drive[i].setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);drive[i].setPower(0);
         }
@@ -40,7 +44,7 @@ public final class MotorDirectionCheck extends OpMode {
         telemetry.addData("intake power / ticks",intake.getPower()+" / "+intake.getVelocity());
         telemetry.addData("windmill power",windmill.getPower());
         telemetry.addData("shooter ticks/sec",shooter.getVelocity());
-        telemetry.addData("Drive directions","left REVERSE; right FORWARD");telemetry.update();
+        telemetry.addLine("Directions come from Robot Settings > Motor directions");telemetry.update();
     }
     @Override public void stop(){if(mechanisms!=null)mechanisms.stop();if(drive!=null)for(DcMotor motor:drive)if(motor!=null)motor.setPower(0);}
 }

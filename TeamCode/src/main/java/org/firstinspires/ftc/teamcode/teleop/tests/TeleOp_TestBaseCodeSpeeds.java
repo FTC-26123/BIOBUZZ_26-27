@@ -1,5 +1,7 @@
 package org.firstinspires.ftc.teamcode.teleop.tests;
 
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
+
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.hardware.Gamepad;
@@ -33,6 +35,7 @@ import java.util.function.DoubleSupplier;
  * increment, dpad down = bigger increment, dpad left = smaller increment, B = reset the selected setting to its
  * default, START = clear the peak-current readings. Edit the INCREMENTS arrays below to use any increments you like.
  */
+@Disabled
 @TeleOp
 public class TeleOp_TestBaseCodeSpeeds extends OpMode {
 
@@ -88,9 +91,6 @@ public class TeleOp_TestBaseCodeSpeeds extends OpMode {
             new Setting("Intake roller power", "(0-1)", 2, POWER_INCREMENTS,
                 intake::getIntakePower, intake::setIntakePower,
                 () -> intake.setIntakePower(Intake.INTAKE_POWER)),
-            new Setting("Windmill reverse while intaking", "windmill RPM (0-312)", 0, RPM_INCREMENTS,
-                intake::getWindmillIntakeReverseRpm, intake::setWindmillIntakeReverseRpm,
-                () -> intake.setWindmillIntakeReverseRpm(Intake.WINDMILL_INTAKE_REVERSE_RPM)),
             new Setting("Transfer feed speed", "RPM", 0, RPM_INCREMENTS,
                 intake::getTransferFeedRpm, intake::setTransferFeedRpm,
                 () -> intake.setTransferFeedRpm(Intake.FEED_RPM)),
@@ -227,15 +227,11 @@ public class TeleOp_TestBaseCodeSpeeds extends OpMode {
         telemetry.addData("Intake status (LT in / Back out / LB stop)", intake.getIntakeStatus());
         telemetry.addData("Shooter target / actual (ticks/s)", "%.0f / %.0f",
                 shooter.getTargetLaunchPower(), shooter.getCurrentSpeed());
-        telemetry.addData("Feed step (CLEAR > WINDMILL > FEED)", shooter.getFeedStage());
-        telemetry.addData("Windmill power / measured RPM", "%.2f / %.0f",
-                intake.getWindmillPower(), intake.getWindmillMeasuredRpm());
-        telemetry.addData("Windmill current now / peak (A)", "%.1f / %.1f",
-                intake.getWindmillCurrentAmps(), intake.getWindmillPeakCurrentAmps());
+        telemetry.addData("Feed step (HOLD > FEED)", shooter.getFeedStage());
+        telemetry.addData("Windmill servo power", "%.2f", intake.getWindmillPower());
         telemetry.addData("Transfer current now / peak (A)", "%.1f / %.1f",
                 intake.getTransferCurrentAmps(), intake.getTransferPeakCurrentAmps());
         telemetry.addData("Transfer backed off (overcurrent)", intake.isTransferOvercurrentCooling());
-        telemetry.addData("Transfer waiting for windmill", intake.isTransferPaused());
         telemetry.addLine("Press G1 START to clear the peak currents");
         telemetry.addData("Position hold (G1 right stick button bypasses)", driveTrain.getPositionHoldStatus());
         telemetry.addData("Runtime", "%.1f", runtime.seconds());

@@ -24,7 +24,7 @@ public final class MovingGardenChecks {
             check(r.stages.size()==6,"single preload/garden/opposite-hive cycle");
             for(int i=0;i<r.stages.size();i++){
                 CycleRoute.Stage stage=r.stages.get(i);
-                check(stage.action()!=CycleRoute.Action.FIRE&&stage.action()!=CycleRoute.Action.FLOWER_COLLECT
+                check(stage.action()!=CycleRoute.Action.FIRE
                     &&stage.action()!=CycleRoute.Action.VISION_COLLECT,"no stationary opening or detector pickup");
                 List<Pose> path=FrameClearance.path(from,stage.pose(),isBlue);
                 Pose previous=from;

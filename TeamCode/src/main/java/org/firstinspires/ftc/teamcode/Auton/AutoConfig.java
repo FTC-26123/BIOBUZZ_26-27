@@ -17,7 +17,7 @@ public final class AutoConfig {
     // Still used by the single menu auton on this branch (removed with the auton rework).
     public static boolean DEFAULT_BLUE = true;
     public static boolean DEFAULT_UP_SIDE = true;
-    /** 0 = shoot + flower + park, 1 = shoot + park, 2 = park only. */
+    /** 0 = shoot + park, 1 = park only. */
     public static int DEFAULT_PLAN = 0;
 
     /**
@@ -45,41 +45,7 @@ public final class AutoConfig {
     public static boolean SWAP_START_WALLS = false;
 
     /**
-     * ASSUMPTION 2 - where the flowers are and which one each start uses.
-     * Positions are for the RED alliance in field metres from the field centre (x to the right, y away from
-     * the "Basket 1" wall), plus the direction the robot faces when pushed against the flower, in degrees
-     * (0 = +x, 90 = +y, 180 = -x). Blue is the same turned half a turn. Taken from the older flower routes.
-     */
-    public static final double[] FLOWER_1 = {-1.415, -.5942, 180};   // on the side wall, near the Basket 1 wall
-    public static final double[] FLOWER_2 = {-.5942, 1.415, 90};     // on the Basket 2 wall
-    /** Which flower (1 or 2) a robot that started at the Basket 1 wall mark goes to. */
-    public static int FLOWER_FOR_BASKET1_START = 1;
-    /** Which flower (1 or 2) a robot that started at the Basket 2 wall mark goes to. */
-    public static int FLOWER_FOR_BASKET2_START = 2;
-
-    /**
-     * ASSUMPTION 3 - which end of the robot goes into the flower.
-     * false = front first (the intake end leads). true = back first (the robot reverses into the flower).
-     */
-    public static boolean FLOWER_DRIVE_IN_BACKWARDS = false;
-
-    /**
-     * ASSUMPTION 4 - when the arm comes down.
-     * true  = at the stand-off point, BEFORE driving into the flower.
-     * false = drive in with the arm up, then lower it once the robot is against the flower.
-     */
-    public static boolean FLOWER_ARM_DOWN_BEFORE_DRIVE_IN = true;
-
-    /**
-     * ASSUMPTION 5 - when the intake runs at the flower. It always runs while the robot sits at the flower.
-     */
-    public static boolean FLOWER_INTAKE_WHILE_DRIVING_IN = true;
-    public static boolean FLOWER_INTAKE_WHILE_BACKING_OUT = true;
-    /** Extra seconds with the intake running after backing out (0 = none), for balls that roll out late. */
-    public static double FLOWER_INTAKE_EXTRA_SEC = 0.0;
-
-    /**
-     * ASSUMPTION 6 - the flywheel while the DOWN side waits for the tip.
+     * ASSUMPTION 2 - the flywheel while the DOWN side waits for the tip.
      * true  = keep it spinning the whole wait, so the first ball leaves the moment the basket is up.
      * false = leave it off and spin up only when the tip is seen (saves battery, costs about a second or two).
      */
@@ -91,11 +57,27 @@ public final class AutoConfig {
     /** Balls loaded by hand before the match. */
     public static int BALLS = 4;
     /**
-     * FILL IN: flywheel speed (ticks/sec) from each shot mark. Used when the camera distance table is not
-     * available. 1500 is the old default for both marks.
+     * >>> AUTON SHOOTER SPEED <<< Flywheel speed (ticks/sec) for every autonomous volley, UP and DOWN side.
+     * Change this one number (here, or "Auto shooting > Auton shooter speed" in the Robot Settings OpMode).
      */
-    public static double UP_SHOT_SPEED = 1500;
-    public static double DOWN_SHOT_SPEED = 1500;
+    public static double AUTO_SHOOTER_SPEED = 1515;
+    /**
+     * true  = UP and DOWN side both stay at the wall and shoot from the start spot (only turning in place a few
+     *         degrees to face the basket).
+     * false = drive forward to the old shot mark first (the old behaviour).
+     */
+    public static boolean SHOOT_FROM_WALL = true;
+    /**
+     * ON = replace AUTO_SHOOTER_SPEED with the camera distance table's speed (once the table has rows).
+     * OFF = always shoot at the fixed speed above.
+     */
+    public static boolean USE_CAMERA_SHOT_SPEED = false;
+    /**
+     * Autonomous wait between balls (seconds): after each ball goes through, the next one is fed only once the
+     * flywheel has been back at speed for this long. Replaces Shooter Gate > "Wait between balls s" (TeleOp)
+     * in every autonomous that shoots with the Shooter.
+     */
+    public static double BETWEEN_BALLS_SEC = 0.5;
     /**
      * FILL IN (measure, then lower): the longest the robot may spend shooting, in seconds. 13 is the old
      * allowance. Measure four balls on the robot and set this to the worst time plus about 1.5 s.
@@ -142,7 +124,7 @@ public final class AutoConfig {
     // While the robot sits at the shot mark looking at the raised basket, the camera works out where the robot
     // really is from the basket's tags and compares it with the odometry. The difference is always shown on the
     // Driver Station ("Camera position check"). With the switch below on, the odometry is corrected by that
-    // difference, so the drive to the flower and to the parking slot starts from the true position.
+    // difference, so the drive to the parking slot starts from the true position.
     // Only x/y are corrected; the heading stays the odometry's.
     // =====================================================================
     /**
@@ -185,38 +167,17 @@ public final class AutoConfig {
     /** The basket must look UP for this long without a break before we shoot (it swings when it tips). */
     public static double TIP_CONFIRM_SEC = 0.65;
     /**
-     * With NO camera we cannot see the tip. Shoot anyway at this time on the autonomous clock (the old
-     * "wait 15" behaviour, which relies on the teammate), or -1 to never shoot without a camera.
+     * >>> DOWN SIDE SHOOT TIME <<< The DOWN side waits on the wall and shoots at this time on the autonomous
+     * clock (seconds). -1 = never shoot on the timer (only when the camera sees the tip, if that is on).
      */
-    public static double DOWN_NO_CAMERA_SHOOT_AT_SEC = 15.0;
+    public static double DOWN_SHOOT_AT_SEC = 15.0;
+    /**
+     * false = DOWN side always waits for DOWN_SHOOT_AT_SEC, camera or not (wait 15, then shoot).
+     * true  = with the camera on, shoot as soon as the camera sees our basket come up (may be before 15 s).
+     */
+    public static boolean DOWN_WAIT_FOR_CAMERA_TIP = false;
     /** Do not start shooting if less than this many seconds would be left for it. */
     public static double MIN_SHOOT_SEC = 4.0;
-
-    // =====================================================================
-    // FLOWER (needs FlowerArm.ENABLED = true, otherwise this part is skipped)
-    // =====================================================================
-    /**
-     * FILL IN (measure): how far back from the flower (inches) the robot stops to lower the arm before driving
-     * in. Must be far enough that the arm can swing down without hitting the flower bed.
-     */
-    public static double FLOWER_STANDOFF_IN = 12.0;
-    /**
-     * The arm is a continuous servo stopped by its touch sensors (FlowerArm): the robot waits for touchDown before
-     * driving in and for touchUp before driving away. These are the LONGEST waits (seconds) and the time the plan
-     * budgets for them. Down not reached in time = skip the flower; up not reached = try once more, then park anyway.
-     * Set each to the time measured in the "Flower Arm Test" OpMode plus about 0.5.
-     */
-    public static double FLOWER_ARM_DOWN_SEC = 5.5;
-    public static double FLOWER_ARM_UP_SEC = 5.5;
-    /**
-     * The ramp is raised only after backing this many inches FURTHER than the stand-off point, so it cannot catch the
-     * flower bed on its way up.
-     */
-    public static double FLOWER_RAISE_BACKOFF_IN = 6.0;
-    /** Speed of the push into the flower bed and of the retreat (metres per second). */
-    public static double FLOWER_PUSH_M_PER_S = 0.25;
-    /** FILL IN (measure): how long to sit at the flower with the intake running while the balls come out. */
-    public static double FLOWER_COLLECT_SEC = 2.5;
 
     // =====================================================================
     // TIME LIMITS

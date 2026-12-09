@@ -59,9 +59,14 @@ public final class ShotCalibration {
 
     /** Ball speed (in/s) the model says is needed, or NaN if the shot is impossible at this angle. */
     public static double ballSpeed(double distanceIn, double aimHeightIn) {
+        return ballSpeed(distanceIn, aimHeightIn, ShotConfig.LAUNCH_ANGLE_DEG);
+    }
+
+    /** Same as {@link #ballSpeed(double, double)} for any launch angle (used by {@link ArcFit}). */
+    public static double ballSpeed(double distanceIn, double aimHeightIn, double launchAngleDeg) {
         double d = distanceIn - ShotConfig.EXIT_FORWARD_IN;
         double h = aimHeightIn - ShotConfig.EXIT_HEIGHT_IN;
-        double a = Math.toRadians(ShotConfig.LAUNCH_ANGLE_DEG);
+        double a = Math.toRadians(launchAngleDeg);
         double cos = Math.cos(a);
         double denom = 2 * cos * cos * (d * Math.tan(a) - h);
         if (Double.isNaN(d + h) || d <= 0 || denom <= 0) return Double.NaN;

@@ -10,7 +10,6 @@ import com.qualcomm.robotcore.util.ElapsedTime;
 import org.firstinspires.ftc.teamcode.Auton.cycles.AutoPaths;
 import org.firstinspires.ftc.teamcode.Auton.cycles.FrameClearance;
 import org.firstinspires.ftc.teamcode.Auton.cycles.SideRoute;
-import org.firstinspires.ftc.teamcode.subsystems.FlowerArm;
 import org.firstinspires.ftc.teamcode.subsystems.Intake;
 import org.firstinspires.ftc.teamcode.subsystems.Limelight;
 import org.firstinspires.ftc.teamcode.subsystems.LimelightMount;
@@ -29,41 +28,40 @@ import java.util.List;
  *   X = BLUE          B = RED
  *   Dpad Up = UP side (our basket is raised: shoot straight away)
  *   Dpad Down = DOWN side (our basket is down: wait for the other side to tip it)
- *   Dpad Left / Right = plan: shoot + flower + park / shoot + park / park only
+ *   Dpad Left / Right = plan: shoot + park / park only
  * </pre>
  *
  * What it does:
  * <pre>
- *   UP side:    drive to the shot mark (flywheel spinning up on the way) -> aim -> shoot the balls
- *               -> flower (arm down, drive in, intake, back out) -> park
- *   DOWN side:  drive to the shot mark -> WAIT until the camera sees our basket come up (or the wait runs out)
- *               -> shoot -> flower if there is still time -> park
+ *   UP side:    stay on the wall, turn to face the basket -> shoot the balls -> park
+ *   DOWN side:  stay on the wall -> WAIT until AutoConfig.DOWN_SHOOT_AT_SEC (15 s) -> shoot
+ *               -> drive forward to the old shot mark -> park from there
  * </pre>
+ * (AutoConfig.SHOOT_FROM_WALL = false drives forward to the old shot mark first. The flywheel speed for every
+ * volley is AutoConfig.AUTO_SHOOTER_SPEED.)
  * In every case the robot keeps track of how long the drive to its parking slot takes and leaves for it in
  * time; whatever it is doing is cut short if needed. All numbers are in {@link AutoConfig}; all field positions
  * are in {@link SideRoute}.
  *
  * Optional parts switch themselves off when they are not available:
- * camera aim/speed/tip detection needs ShotConfig.AUTO_SHOT_ENABLED and a Limelight; the flower needs
- * FlowerArm.ENABLED and the servo.
+ * camera aim/speed/tip detection needs ShotConfig.AUTO_SHOT_ENABLED and a Limelight.
  */
 @Autonomous(name = "BIOBuzz Auto (pick alliance + side)", group = "26123")
 public class BioBuzzAuto extends OpMode {
 
-    private static final String[] PLAN_NAMES = {"Shoot + flower + park", "Shoot + park", "Park only"};
-    private static final int PLAN_FULL = 0, PLAN_SHOOT_PARK = 1, PLAN_PARK_ONLY = 2;
+    private static final String[] PLAN_NAMES = {"Shoot + park", "Park only"};
+    private static final int PLAN_SHOOT_PARK = 0, PLAN_PARK_ONLY = 1;
 
     // The choices are kept between runs so a re-init does not lose them.
     private static boolean blue = AutoConfig.DEFAULT_BLUE;
     private static boolean upSide = AutoConfig.DEFAULT_UP_SIDE;
-    private static int plan = AutoConfig.DEFAULT_PLAN;
+    private static int plan = Math.max(0, Math.min(PLAN_NAMES.length - 1, AutoConfig.DEFAULT_PLAN));
 
-    private enum State { APPROACH, WAIT_FOR_TIP, SHOOT, TO_FLOWER, ARM_DOWN, PUSH_IN, COLLECT, BACK_OUT, LATE_BALLS, FLOWER_EXIT, ARM_UP, PARK, DONE }
+    private enum State { APPROACH, WAIT_FOR_TIP, SHOOT, PARK, DONE }
 
     private final ElapsedTime timer = new ElapsedTime();
     private final Intake intake = new Intake();
     private final Shooter shooter = new Shooter();
-    private final FlowerArm arm = new FlowerArm();
     private final Limelight limelight = new Limelight();
     private final TargetTracker tracker = new TargetTracker();
     private final ShotCalibration table = new ShotCalibration(ShotConfig.SHOT_TABLE);
@@ -71,14 +69,13 @@ public class BioBuzzAuto extends OpMode {
     private Follower follower;
     private GoBildaPinpointDriver pinpoint;
     private SideRoute route;
+    /** Where the robot shoots from: the start spot on the wall (AutoConfig.SHOOT_FROM_WALL) or the old shot mark. */
+    private Pose shotPose;
     private boolean cameraReady = false;
     private boolean started = false;
     private boolean mechanismsReady = false;
 
     private State state = State.DONE;
-    private Pose exitFrom, raiseHold;
-    private boolean raiseRetried;
-    private String parkWhy = "";
     private String result = "Ready", note = "";
     private double stateStarted = 0;
 
@@ -109,7 +106,7 @@ public class BioBuzzAuto extends OpMode {
         pinpoint = hardwareMap.get(GoBildaPinpointDriver.class, "pinpoint");
         intake.init(hardwareMap);
         shooter.init(hardwareMap, intake);
-        arm.init(hardwareMap);   // does not move the arm
+        shooter.setMinimumBetweenBallsSeconds(AutoConfig.BETWEEN_BALLS_SEC);
         mechanismsReady = true;
         cameraReady = AutoConfig.USE_CAMERA && ShotConfig.AUTO_SHOT_ENABLED
                 && limelight.initSafely(hardwareMap, ShotConfig.APRILTAG_PIPELINE);
@@ -121,11 +118,10 @@ public class BioBuzzAuto extends OpMode {
 
     /** Builds the route for the current alliance/side and tells the odometry where the robot is standing. */
     private void applyChoice() {
-        // AutoConfig decides which wall mark is the UP side and which flower that start uses.
+        // AutoConfig decides which wall mark is the UP side.
         boolean basketOneStart = upSide != AutoConfig.SWAP_START_WALLS;
-        int flowerNumber = basketOneStart ? AutoConfig.FLOWER_FOR_BASKET1_START : AutoConfig.FLOWER_FOR_BASKET2_START;
-        route = new SideRoute(blue, basketOneStart, flowerNumber == 2 ? AutoConfig.FLOWER_2 : AutoConfig.FLOWER_1,
-                AutoConfig.FLOWER_DRIVE_IN_BACKWARDS, AutoConfig.FLOWER_STANDOFF_IN);
+        route = new SideRoute(blue, basketOneStart);
+        shotPose = AutoConfig.SHOOT_FROM_WALL ? route.wallShot : route.shot;
         follower.setPose(route.initial);
         follower.update();
     }
@@ -143,18 +139,18 @@ public class BioBuzzAuto extends OpMode {
 
         telemetry.addLine("=== CHECK BEFORE PLAY (gamepad 1) ===");
         telemetry.addData("ALLIANCE  (X blue / B red)", blue ? "BLUE" : "RED");
-        telemetry.addData("SIDE  (Dpad Up / Down)", upSide ? "UP - shoot straight away" : "DOWN - wait for the tip");
+        telemetry.addData("SIDE  (Dpad Up / Down)", upSide ? "UP - shoot straight away" : "DOWN - wait, then shoot");
         telemetry.addData("PLAN  (Dpad Left / Right)", PLAN_NAMES[plan]);
         telemetry.addData("Start mark", "the old \"%s\" wall mark", upSide != AutoConfig.SWAP_START_WALLS ? "Basket 1" : "Basket 2");
         telemetry.addLine("Load " + AutoConfig.BALLS + " balls by hand.");
         telemetry.addData("Place robot (field m)", "%.3f, %.3f  heading %.0f deg", route.initial.x() * .0254,
                 route.initial.y() * .0254, Math.toDegrees(route.initial.heading()));
-        telemetry.addData("Camera", cameraReady ? "ON (aim, speed, tip detection)"
-                : upSide ? "off - shooting on odometry and the fixed speed"
-                : AutoConfig.DOWN_NO_CAMERA_SHOOT_AT_SEC >= 0
-                    ? "off - will shoot at " + AutoConfig.DOWN_NO_CAMERA_SHOOT_AT_SEC + " s WITHOUT seeing the tip"
-                    : "off - cannot see the tip, will NOT shoot");
-        telemetry.addData("Flower arm", arm.isAvailable() ? "ready" : arm.getStatus() + " - flower step is skipped");
+        telemetry.addData("Camera", cameraReady ? "ON (aim, speed" + (downUsesCameraTip() ? ", tip detection)" : ")")
+                : "off - shooting on odometry and the fixed speed");
+        if (!upSide) telemetry.addData("DOWN shot", downUsesCameraTip()
+                ? "when the camera sees the tip" + (AutoConfig.DOWN_SHOOT_AT_SEC >= 0 ? ", or at " + AutoConfig.DOWN_SHOOT_AT_SEC + " s" : "")
+                : AutoConfig.DOWN_SHOOT_AT_SEC >= 0 ? "at " + AutoConfig.DOWN_SHOOT_AT_SEC + " s on the clock"
+                : "NEVER (Shoot at s is -1 and camera tip shot is off)");
         telemetry.update();
     }
 
@@ -167,7 +163,6 @@ public class BioBuzzAuto extends OpMode {
         timer.reset();
         started = true;
         applyChoice();
-        arm.up();
         if (cameraReady) limelight.start();
         shooter.resetShotCount();
         if (plan == PLAN_PARK_ONLY) {
@@ -177,17 +172,19 @@ public class BioBuzzAuto extends OpMode {
         }
         // Flywheel spins up on the way to the shot mark; nothing is fed until the robot is there.
         // (DOWN side with DOWN_SPIN_FLYWHEEL_WHILE_WAITING = false: it stays off until the tip is seen.)
-        shooter.setAutoTarget(upSide ? AutoConfig.UP_SHOT_SPEED : AutoConfig.DOWN_SHOT_SPEED);
+        shooter.setAutoTarget(AutoConfig.AUTO_SHOOTER_SPEED);
         if (upSide || AutoConfig.DOWN_SPIN_FLYWHEEL_WHILE_WAITING) shooter.start();
+        if (AutoConfig.SHOOT_FROM_WALL) {
+            // Stay on the wall: no drive, just turn in place to face the basket.
+            atShootingSpot(timer.seconds());
+            return;
+        }
         drive(route.approachLegs(follower.pose()));
         enter(State.APPROACH, "Driving to the shot mark");
     }
 
     @Override
     public void loop() {
-        // The flower ramp is a continuous servo: update() is what drives it and stops it at touchUp / touchDown.
-        // It MUST run every loop (also after the program is done), or the ramp never moves.
-        arm.update();
         if (!started || state == State.DONE) { report(); return; }
         double now = timer.seconds();
         if (now >= AutoConfig.HARD_STOP_SEC) { finish("End of autonomous"); return; }
@@ -204,9 +201,8 @@ public class BioBuzzAuto extends OpMode {
         }
 
         // THE PARKING RULE: whatever is going on, leave in time to be parked by PARK_BY_SEC.
-        boolean leaving = state == State.PARK || state == State.FLOWER_EXIT || state == State.ARM_UP;
-        if (!leaving && now >= AutoConfig.PARK_BY_SEC - AutoConfig.PARK_MARGIN_SEC
-                - SideRoute.seconds(parkPlan(p)) - (arm.isOut() ? AutoConfig.FLOWER_ARM_UP_SEC + exitSeconds() : 0)) {
+        if (state != State.PARK && now >= AutoConfig.PARK_BY_SEC - AutoConfig.PARK_MARGIN_SEC
+                - SideRoute.seconds(parkLegs(p))) {
             beginPark(p, "Out of time: going to park");
         }
 
@@ -214,14 +210,6 @@ public class BioBuzzAuto extends OpMode {
             case APPROACH:     approach(now, p); break;
             case WAIT_FOR_TIP: waitForTip(now, p); break;
             case SHOOT:        shoot(now, p); break;
-            case TO_FLOWER:    shooter.update(); flowerArrive(now, p); break;
-            case ARM_DOWN:     shooter.update(); flowerArmDown(now); break;
-            case PUSH_IN:      shooter.update(); flowerPushIn(now); break;
-            case COLLECT:      shooter.update(); flowerCollect(now); break;
-            case BACK_OUT:     shooter.update(); flowerBackOut(now, p); break;
-            case LATE_BALLS:   shooter.update(); if (now - stateStarted >= AutoConfig.FLOWER_INTAKE_EXTRA_SEC) beginPark(p, "Flower done: parking"); break;
-            case FLOWER_EXIT:  shooter.update(); flowerExit(now); break;
-            case ARM_UP:       shooter.update(); armUpWait(now, p); break;
             case PARK:         shooter.update(); if (driveDone(now, p)) finish("Parked"); break;
             default: break;
         }
@@ -235,91 +223,21 @@ public class BioBuzzAuto extends OpMode {
     private void approach(double now, Pose p) {
         shooter.updateSpinupOnly();   // flywheel only (if started); intake, transfer and windmill stay off
         if (!driveDone(now, p)) return;
-        follower.hold(route.shot);
-        if (upSide) beginShooting(now, "Shooting");
+        atShootingSpot(now);
+    }
+
+    /** At the shooting spot: UP side shoots now, DOWN side waits for the tip. */
+    private void atShootingSpot(double now) {
+        follower.hold(shotPose);
+        if (upSide) beginShooting(now, AutoConfig.SHOOT_FROM_WALL ? "Shooting from the wall" : "Shooting");
         else enter(State.WAIT_FOR_TIP, "Waiting for our basket to come up");
-    }
-
-    // ---------------- flower sequence (order and intake timing come from AutoConfig) ----------------
-
-    /** At the stand-off point in front of the flower. */
-    private void flowerArrive(double now, Pose p) {
-        if (!driveDone(now, p)) return;
-        if (AutoConfig.FLOWER_ARM_DOWN_BEFORE_DRIVE_IN) {
-            arm.down();
-            intake.start();   // intake running before the ramp reaches the flower
-            enter(State.ARM_DOWN, "Lowering the flower ramp (intake on)");
-        } else {
-            beginPushIn();
-        }
-    }
-
-    private void beginPushIn() {
-        intake.start();   // always on while the ramp is down at the flower
-        enter(State.PUSH_IN, "Driving into the flower");
-    }
-
-    /** Waiting for touchDown (ramp fully down). Not down in time / arm fault = skip the flower and park safely. */
-    private void flowerArmDown(double now) {
-        if (arm.isAtDown()) {
-            if (AutoConfig.FLOWER_ARM_DOWN_BEFORE_DRIVE_IN) beginPushIn();
-            else beginCollect();
-            return;
-        }
-        if (arm.isFaulted() || now - stateStarted > AutoConfig.FLOWER_ARM_DOWN_SEC) {
-            beginPark(follower.pose(), "Ramp did not reach touchDown (" + arm.getStatus() + "): skipping the flower");
-        }
-    }
-
-    private void flowerPushIn(double now) {
-        if (!slide(now, route.flowerStandoff, route.flower)) return;
-        if (AutoConfig.FLOWER_ARM_DOWN_BEFORE_DRIVE_IN) {
-            beginCollect();
-        } else {
-            arm.down();
-            intake.start();
-            enter(State.ARM_DOWN, "Lowering the flower ramp at the flower (intake on)");
-        }
-    }
-
-    private void beginCollect() {
-        intake.start();
-        enter(State.COLLECT, "Collecting from the flower");
-    }
-
-    private void flowerCollect(double now) {
-        if (now - stateStarted < AutoConfig.FLOWER_COLLECT_SEC) return;
-        if (!AutoConfig.FLOWER_INTAKE_WHILE_BACKING_OUT) intake.stop();
-        enter(State.BACK_OUT, "Backing out of the flower");
-    }
-
-    /**
-     * Where the ramp is raised: straight back from the flower, FLOWER_RAISE_BACKOFF_IN further than the stand-off
-     * point, so the ramp swinging up cannot catch the flower bed.
-     */
-    private Pose raisePoint() {
-        double dx = route.flowerStandoff.x() - route.flower.x(), dy = route.flowerStandoff.y() - route.flower.y();
-        double len = Math.hypot(dx, dy), extra = Math.max(0, AutoConfig.FLOWER_RAISE_BACKOFF_IN);
-        if (len < 1e-6) return route.flowerStandoff;
-        return new Pose(route.flowerStandoff.x() + dx / len * extra, route.flowerStandoff.y() + dy / len * extra,
-                route.flowerStandoff.heading());
-    }
-
-    private void flowerBackOut(double now, Pose p) {
-        if (!slide(now, route.flower, raisePoint())) return;
-        if (AutoConfig.FLOWER_INTAKE_EXTRA_SEC > 0) {
-            intake.start();
-            enter(State.LATE_BALLS, "Intake running for late balls");
-        } else {
-            beginPark(p, "Flower done: parking");
-        }
     }
 
     /** DOWN side: hold the shot mark with the flywheel ready until the basket is seen UP, or time runs out. */
     private void waitForTip(double now, Pose p) {
         if (AutoConfig.DOWN_SPIN_FLYWHEEL_WHILE_WAITING) shooter.updateSpinupOnly();
         else shooter.update();   // flywheel off; it is started when the tip is seen
-        if (cameraReady) {
+        if (downUsesCameraTip()) {
             boolean raised = seesOurBasket() && tracker.getTagHeightInches() >= LimelightMount.BASKET_UP_TAG_HEIGHT_IN;
             if (!raised) raisedSince = -1;
             else if (raisedSince < 0) raisedSince = now;
@@ -330,29 +248,32 @@ public class BioBuzzAuto extends OpMode {
                 beginShooting(now, "Basket is UP: shooting");
                 return;
             }
-        } else if (AutoConfig.DOWN_NO_CAMERA_SHOOT_AT_SEC >= 0 && now >= AutoConfig.DOWN_NO_CAMERA_SHOOT_AT_SEC) {
-            beginShooting(now, "No camera: timed shot");
+        }
+        if (AutoConfig.DOWN_SHOOT_AT_SEC >= 0 && now >= AutoConfig.DOWN_SHOOT_AT_SEC) {
+            beginShooting(now, String.format(java.util.Locale.US, "%.0f s: shooting", AutoConfig.DOWN_SHOOT_AT_SEC));
             return;
         }
+        if (!downUsesCameraTip()) note = String.format(java.util.Locale.US, "shooting at %.1f s",
+                AutoConfig.DOWN_SHOOT_AT_SEC);
         // Give up when the wait limit is reached, or when too little time would be left to shoot and still park.
         double lastUsefulStart = AutoConfig.PARK_BY_SEC - AutoConfig.PARK_MARGIN_SEC
-                - SideRoute.seconds(route.parkLegs(route.shot)) - AutoConfig.MIN_SHOOT_SEC;
+                - SideRoute.seconds(parkLegs(shotPose)) - AutoConfig.MIN_SHOOT_SEC;
         if (now >= Math.min(AutoConfig.DOWN_MAX_WAIT_SEC, lastUsefulStart)) beginPark(p, "Basket never came up: parking");
     }
 
     private void beginShooting(double now, String why) {
-        aimHeading = route.shot.heading();
+        aimHeading = shotPose.heading();
         lastAimUpdate = -1;
         lastShotAt = now;
         feedingSince = -1;
         lastShotCount = shooter.getShotCount();
         sawBasket = false;
         aimGaveUp = false;
-        shotHold = route.shot;
+        shotHold = shotPose;
         fixCount = 0;
         fixDone = false;
         shooter.start();   // does nothing if the flywheel is already running for this volley
-        follower.hold(route.shot);
+        follower.hold(shotPose);
         enter(State.SHOOT, why);
     }
 
@@ -370,21 +291,21 @@ public class BioBuzzAuto extends OpMode {
             if (!aimed && sinceStart > AutoConfig.CAMERA_AIM_GIVE_UP_SEC) {
                 // The camera could not line it up (wrong sign, bad view...). Shoot from the planned heading.
                 aimGaveUp = true;
-                aimHeading = route.shot.heading();
+                aimHeading = shotPose.heading();
                 follower.hold(new Pose(shotHold.x(), shotHold.y(), aimHeading));
                 note = "camera aim gave up: using the planned heading";
             } else {
                 if (now - lastAimUpdate >= 0.1) {
                     lastAimUpdate = now;
                     double wanted = p.heading() - AutoConfig.CAMERA_TURN_SIGN * Math.toRadians(error);
-                    double fromPlan = wrap(wanted - route.shot.heading());
+                    double fromPlan = wrap(wanted - shotPose.heading());
                     double limit = Math.toRadians(AutoConfig.CAMERA_AIM_MAX_DEG);
-                    aimHeading = route.shot.heading() + Math.max(-limit, Math.min(limit, fromPlan));
+                    aimHeading = shotPose.heading() + Math.max(-limit, Math.min(limit, fromPlan));
                     follower.hold(new Pose(shotHold.x(), shotHold.y(), aimHeading));
                 }
                 permit = permit && aimed;
                 note = String.format(java.util.Locale.US, "camera aim error %+.1f deg", error);
-                if (table.isReady() && tracker.hasDistance()) {
+                if (AutoConfig.USE_CAMERA_SHOT_SPEED && table.isReady() && tracker.hasDistance()) {
                     double step = Math.max(1, ShotConfig.AUTO_SPEED_STEP);
                     double speed = Math.round(table.measuredSpeedFor(tracker.getDistanceInches()) / step) * step;
                     if (Math.abs(speed - shooter.getAutoBaseSpeed()) >= step) shooter.setAutoTarget(speed);
@@ -475,96 +396,45 @@ public class BioBuzzAuto extends OpMode {
                 alliance * end * AutoConfig.BASKET_TAG_Y_UP_M};
     }
 
-    /** Shooting is over: flower if it is wanted, possible and fits in the time left; otherwise park. */
+    /** Shooting is over: park. */
     private void afterShooting(double now, Pose p, String why) {
-        shooter.setFeedPermit(true);
-        shooter.stop();
-        intake.stop();
-        if (plan == PLAN_FULL && arm.isAvailable()) {
-            List<AutoPaths.Leg> toFlower = route.flowerLegs(p);
-            if (toFlower != null && now + flowerSeconds(toFlower) <= AutoConfig.PARK_BY_SEC) {
-                drive(toFlower);
-                enter(State.TO_FLOWER, why + " -> flower");
-                return;
-            }
-            why += toFlower == null ? " (no clear path to the flower)" : " (no time for the flower)";
-        }
         beginPark(p, why + " -> parking");
     }
 
-    /** Honest estimate of the whole flower detour including the drive to the parking slot afterwards. */
-    private double flowerSeconds(List<AutoPaths.Leg> toFlower) {
-        double slide = Math.hypot(route.flower.x() - route.flowerStandoff.x(),
-                route.flower.y() - route.flowerStandoff.y()) * .0254 / AutoConfig.FLOWER_PUSH_M_PER_S;
-        return SideRoute.seconds(toFlower) + AutoConfig.FLOWER_ARM_DOWN_SEC + slide + exitSeconds()
-                + AutoConfig.FLOWER_ARM_UP_SEC + AutoConfig.FLOWER_COLLECT_SEC
-                + Math.max(0, AutoConfig.FLOWER_INTAKE_EXTRA_SEC)
-                + SideRoute.seconds(route.parkLegs(route.flowerStandoff)) + AutoConfig.PARK_MARGIN_SEC;
-    }
-
-    /** How the robot would get to the parking slot from where it is right now. */
-    private List<AutoPaths.Leg> parkPlan(Pose p) {
-        boolean atFlower = state == State.PUSH_IN || state == State.COLLECT || state == State.BACK_OUT
-                || (state == State.ARM_DOWN && !AutoConfig.FLOWER_ARM_DOWN_BEFORE_DRIVE_IN);
-        return atFlower ? route.parkFromFlowerLegs(p) : route.parkLegs(p);
-    }
-
-    /**
-     * Leave for parking. If the ramp is out, NEVER drive with it out and never raise it next to the flower: first slide
-     * straight back to the raise point (ramp still down), then raise it and wait for touchUp, then drive to park.
-     */
+    /** Leave for parking. */
     private void beginPark(Pose p, String why) {
         shooter.setFeedPermit(true);
         shooter.stop();
         intake.stop();
-        parkWhy = why;
-        if (arm.isOut()) {
-            boolean nearFlower = state == State.PUSH_IN || state == State.COLLECT || state == State.BACK_OUT
-                    || state == State.LATE_BALLS || (state == State.ARM_DOWN && !AutoConfig.FLOWER_ARM_DOWN_BEFORE_DRIVE_IN);
-            if (nearFlower) {
-                exitFrom = p;
-                enter(State.FLOWER_EXIT, why + ": backing away from the flower before raising the ramp");
-            } else {
-                startRaise(p);
-            }
-            return;
-        }
-        drive(route.parkLegs(p));
+        drive(parkLegs(p));
         enter(State.PARK, why);
-    }
-
-    /** FLOWER_EXIT: straight back to the raise point, ramp still down, then raise it. */
-    private void flowerExit(double now) {
-        if (!slide(now, exitFrom, raisePoint())) return;
-        startRaise(follower.pose());
-    }
-
-    private void startRaise(Pose p) {
-        arm.up();
-        raiseHold = p;
-        raiseRetried = false;
-        enter(State.ARM_UP, parkWhy + ": raising the ramp before driving");
-    }
-
-    /** ARM_UP: stand still until touchUp; one retry; then park anyway (it must park) with a warning. */
-    private void armUpWait(double now, Pose p) {
-        follower.hold(raiseHold);
-        if (arm.isUp()) { drive(route.parkLegs(p)); enter(State.PARK, parkWhy); return; }
-        if (!arm.isFaulted() && now - stateStarted <= AutoConfig.FLOWER_ARM_UP_SEC) return;
-        if (!raiseRetried) { raiseRetried = true; arm.up(); stateStarted = now; note = "ramp not up: trying again"; return; }
-        drive(route.parkLegs(p));
-        enter(State.PARK, parkWhy + " - WARNING: ramp NOT confirmed up");
-    }
-
-    /** Seconds to slide from the flower back to the raise point. */
-    private double exitSeconds() {
-        Pose r = raisePoint();
-        return Math.hypot(route.flower.x() - r.x(), route.flower.y() - r.y()) * .0254 / AutoConfig.FLOWER_PUSH_M_PER_S;
     }
 
     // =====================================================================
     // Driving helpers
     // =====================================================================
+
+    /**
+     * To our parking slot.
+     * UP side from the wall: straight from the wall to the slot.
+     * DOWN side from the wall: first forward to the old shot mark, then the usual park from there.
+     * Old behaviour (not from the wall): from the shot mark.
+     */
+    private List<AutoPaths.Leg> parkLegs(Pose from) {
+        if (!AutoConfig.SHOOT_FROM_WALL) return route.parkLegs(from);
+        if (upSide) return route.parkOnlyLegs(from);
+        if (Math.hypot(from.x() - route.shot.x(), from.y() - route.shot.y()) <= AutoPaths.REUSE_INCHES) {
+            return route.parkLegs(from);   // already at the old shot mark
+        }
+        List<AutoPaths.Leg> legs = new java.util.ArrayList<>(route.approachLegs(from));
+        legs.addAll(route.parkLegs(route.shot));
+        return legs;
+    }
+
+    /** DOWN side shoots when the camera sees the tip (instead of only on the timer). */
+    private boolean downUsesCameraTip() {
+        return cameraReady && AutoConfig.DOWN_WAIT_FOR_CAMERA_TIP;
+    }
 
     private void drive(List<AutoPaths.Leg> plan) {
         legs = plan.iterator();
@@ -591,16 +461,6 @@ public class BioBuzzAuto extends OpMode {
         if (last) return true;
         nextLeg();
         return false;
-    }
-
-    /** Moves the hold target steadily from one pose to another (used for the slow push into the flower). */
-    private boolean slide(double now, Pose from, Pose to) {
-        double inches = Math.hypot(to.x() - from.x(), to.y() - from.y());
-        double seconds = inches * .0254 / AutoConfig.FLOWER_PUSH_M_PER_S;
-        double u = seconds <= 0 ? 1 : Math.min(1, (now - stateStarted) / seconds);
-        follower.hold(new Pose(from.x() + (to.x() - from.x()) * u, from.y() + (to.y() - from.y()) * u, to.heading()));
-        // Done when the target has arrived and the robot has had a moment to catch up (it may be pressing on the flower).
-        return u >= 1 && (near(follower.pose(), to, 1.5, 5, 4) || now - stateStarted > seconds + 0.6);
     }
 
     private boolean near(Pose p, Pose goal, double inches, double degrees, double inchesPerSecond) {
@@ -632,9 +492,7 @@ public class BioBuzzAuto extends OpMode {
 
     private void finish(String why) {
         result = why + String.format(java.util.Locale.US, " at %.1f s", timer.seconds());
-        boolean inBed = state == State.PUSH_IN || state == State.COLLECT || state == State.BACK_OUT || state == State.FLOWER_EXIT;
         state = State.DONE;
-        if (!inBed) arm.up();   // in the flower bed the ramp stays down: raising it there could hit the flower
         stop();
         report();
     }
@@ -647,7 +505,6 @@ public class BioBuzzAuto extends OpMode {
         telemetry.addData("Clock (s)", "%.1f", started ? timer.seconds() : 0.0);
         telemetry.addData("Balls counted", shooter.getShotCount());
         if (cameraReady) telemetry.addData("Camera position check", fixText);
-        telemetry.addData("Flower arm", arm.getStatus());
         shooter.addTelemetry(telemetry);
         telemetry.update();
     }
@@ -655,7 +512,7 @@ public class BioBuzzAuto extends OpMode {
     @Override
     public void stop() {
         if (follower != null) { follower.stop(); follower.drivetrain.stop(); }
-        if (mechanismsReady) { shooter.stop(); intake.stop(); arm.stop(); }
+        if (mechanismsReady) { shooter.stop(); intake.stop(); }
         if (cameraReady) limelight.stop();
     }
 }

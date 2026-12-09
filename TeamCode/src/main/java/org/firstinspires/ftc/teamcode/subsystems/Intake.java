@@ -1,5 +1,6 @@
 package org.firstinspires.ftc.teamcode.subsystems;
 
+import com.qualcomm.robotcore.hardware.CRServo;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
@@ -8,30 +9,23 @@ import com.qualcomm.robotcore.hardware.HardwareMap;
 import org.firstinspires.ftc.robotcore.external.navigation.CurrentUnit;
 
 /**
- * Subsystem controlling the intake roller motor, windmill feeder, and transfer motor.
+ * Subsystem controlling the intake roller motor, the windmill feeder servo, and the transfer motor.
  *
- * <p>WINDMILL: a goBILDA 312 RPM motor, plain open-loop power (no velocity PID), FLOAT at zero power. While
- * feeding it always runs at FULL power. The reverse speeds below are in windmill motor RPM (0 to 312) and are
- * turned into power as RPM / {@link #WINDMILL_FREE_RPM}, so the real speed under load is somewhat lower. While the intake runs and the windmill is not feeding, the windmill turns slowly in
- * reverse ({@link #WINDMILL_INTAKE_REVERSE_RPM}) so balls pushed up by the transfer cannot drive it forward.
+ * <p>WINDMILL: a continuous-rotation SERVO (CRServo) named "windmill". Feeding = 100% forward, eject = 100%
+ * backward, otherwise stopped. No slow reverses, no back-ups, no kicks: the robot has no dead spots to work around.
  *
- * <p>TRANSFER: closed-loop velocity while feeding or ejecting (with soft start, overcurrent back-off and a pause
- * while a feeding windmill is bogged down); gentle open-loop power while only intaking. It brakes at zero power.
- * Every stop path goes through {@link #stopTransfer()}.
+ * <p>TRANSFER: closed-loop velocity while feeding or ejecting (soft start + overcurrent protection); gentle
+ * open-loop power while only intaking. It brakes at zero power. Every stop path goes through {@link #stopTransfer()}.
  *
- * <p>Shooting order (driven by {@link Shooter}): {@link #clearReverse()} for a short moment, then
- * {@link #startWindmillOnly()}, then {@link #start()} + {@link #startWindmill()} to bring the roller and transfer in.
- * Between shots, while the flywheel recovers, {@link #holdFeed()} closes the gate (windmill stopped with BRAKE,
- * transfer stopped) so the next ball cannot reach a slow flywheel; {@link #resumeWindmill()} reopens it.
- *
- * <p>JAM RECOVERY: if a feeding windmill stays bogged down, the windmill and transfer back up for a moment and
- * try again (see {@link #UNJAM_AFTER_SEC}).
+ * <p>Shooting (driven by {@link Shooter}): {@link #resumeWindmill()} + {@link #start()} feed a ball; between shots,
+ * while the flywheel recovers, {@link #holdFeed()} stops the windmill and transfer so the next ball waits.
  */
 public class Intake {
 
     // ---------------------- Hardware ----------------------
     private DcMotor intake;
-    private DcMotorEx windmill;
+    /** The windmill CRServo (a DC motor only in the simulator, which has no servo named "windmill"). */
+    private DcMotorSimple windmill;
     private DcMotorEx transfer;
 
     // ---------------------- Roller ----------------------
@@ -42,28 +36,16 @@ public class Intake {
     // ---------------------- Shared speed units ----------------------
     /** Encoder ticks per motor-shaft revolution for a goBILDA 6000 RPM (1:1) motor. */
     public static final double MOTOR_TICKS_PER_REV = 28.0;
-    /** Default feed speed for the transfer and the windmill eject speed, motor RPM. */
+    /** Default feed speed for the transfer, motor RPM. */
     public static final double FEED_RPM = 2000.0;
     /** {@link #FEED_RPM} in ticks/sec: 2000 * 28 / 60 = 933.3. */
     public static final double FEED_TICKS_PER_SEC = FEED_RPM * MOTOR_TICKS_PER_REV / 60.0;
 
-    // ---------------------- Windmill (open loop, no brake) ----------------------
-    /** Windmill motor: goBILDA 312 RPM (19.2:1), its no-load speed and encoder ticks per output revolution. */
-    public static final double WINDMILL_FREE_RPM = 312.0;
-    public static final double WINDMILL_TICKS_PER_REV = 537.7;
-    /** Reverse speed while intaking (windmill not feeding), so the transfer cannot push it forward. Windmill RPM. */
-    public static double WINDMILL_INTAKE_REVERSE_RPM = 39.0;   // same power as the old "750 of 6000" (12.5 %)
-    /** Reverse speed for the short clear before shooting, and for ejecting. Windmill RPM. */
-    public static final double WINDMILL_REVERSE_RPM = 104.0;   // same power as before (33 %)
-    /** Windmill speed at full power, ticks/sec (used to tell when a feeding windmill is bogged down). */
-    public static final double WINDMILL_MAX_FEED_VELOCITY = WINDMILL_FREE_RPM * WINDMILL_TICKS_PER_REV / 60.0;
-    /**
-     * Soft start for forward feeding: power rises at most this much per second, starting from
-     * {@link #WINDMILL_START_FRACTION} of the target. Needs {@link #update()} each loop (Shooter and the autonomous
-     * feeder call it); without it the windmill stays at the start fraction instead of stopping.
-     */
-    public static final double WINDMILL_RAMP_POWER_PER_SEC = 4.0;
-    public static final double WINDMILL_START_FRACTION = 0.40;
+    // ---------------------- Windmill (continuous-rotation servo) ----------------------
+    /** Hardware config name of the windmill CRServo. */
+    public static final String WINDMILL_NAME = "windmill";
+    /** Feed power: 100%. Eject uses the same power backwards. */
+    public static final double WINDMILL_FEED_POWER = 1.0;
 
     // Kept so older references still compile (ticks/sec).
     public static final double WINDMILL_VELOCITY = FEED_TICKS_PER_SEC;
@@ -75,10 +57,10 @@ public class Intake {
     public static final double TRANSFER_VELOCITY = -FEED_TICKS_PER_SEC;
     /** Kept so older references still compile; a velocity in ticks/sec. Prefer {@link #TRANSFER_VELOCITY}. */
     public static final double TRANSFER_POWER = TRANSFER_VELOCITY;
-    /** Flip this one constant if the transfer motor spins the wrong way on the robot. */
-    public static final DcMotorSimple.Direction TRANSFER_DIRECTION = DcMotorSimple.Direction.FORWARD;
     /** Kept so older references still compile; prefer {@link #TRANSFER_VELOCITY}. */
     public static final double TRANSFER_SERVO_POWER = TRANSFER_POWER;
+    /** Upper limit for transfer speeds, ticks/sec (goBILDA 6000 RPM free speed). */
+    private static final double TRANSFER_MAX_VELOCITY = 6000.0 * MOTOR_TICKS_PER_REV / 60.0;
     /**
      * Open-loop power (0..1) for the transfer while intaking with the windmill not feeding. Raise it if balls do
      * not climb the transfer; set 0 to keep the transfer off while intaking.
@@ -88,104 +70,82 @@ public class Intake {
     public static final double TRANSFER_RAMP_TICKS_PER_SEC2 = 6000;
     public static final double TRANSFER_START_FRACTION = 0.40;
     /**
-     * If the transfer draws more than this many amps for {@link #TRANSFER_OVERCURRENT_DELAY_SEC} while feeding or
-     * ejecting, it stops for {@link #TRANSFER_COOLDOWN_SEC}, then soft-starts again. Read the real stall number from
-     * the test TeleOp's peak current before trusting this value; 0 turns it off.
+     * Motor protection: if the transfer draws more than this many amps for {@link #TRANSFER_OVERCURRENT_DELAY_SEC}
+     * while feeding or ejecting, it stops for {@link #TRANSFER_COOLDOWN_SEC}, then soft-starts again. 0 = off.
      */
     public static double TRANSFER_CURRENT_LIMIT_AMPS = 6.0;
     public static final double TRANSFER_OVERCURRENT_DELAY_SEC = 0.25;
     public static final double TRANSFER_COOLDOWN_SEC = 0.40;
     /**
-     * While feeding, if the windmill runs below this fraction of its expected speed for
-     * {@link #TRANSFER_PAUSE_DELAY_SEC}, the transfer stops pushing balls in until the windmill is back above
-     * {@link #TRANSFER_RESUME_ABOVE}. 0 turns it off. (Expected speed = power x free speed, so it is approximate.)
-     */
-    public static double TRANSFER_PAUSE_BELOW = 0.50;
-    public static double TRANSFER_RESUME_ABOVE = 0.75;
-    public static final double TRANSFER_PAUSE_DELAY_SEC = 0.12;
-    /**
-     * GATE BETWEEN SHOTS ({@link #holdFeed()}). While the flywheel recovers after a shot the windmill is stopped
-     * with BRAKE so the next ball cannot be pushed through. If balls still slip past a braked windmill, set this
-     * above 0 to turn the windmill slowly backwards while holding (the old behaviour used 750); it costs time
-     * because the next ball is pushed away from the shooter.
-     */
-    public static double WINDMILL_HOLD_REVERSE_RPM = 0;   // windmill RPM; 0 = brake only (reversing pushed balls out)
-    /**
-     * Transfer power (0..1, open loop) while the gate is closed between shots. 0 = stopped, so nothing pushes on
-     * the windmill. A small value keeps the next ball pressed against the windmill for a quicker follow-up shot;
-     * only raise it if the braked windmill reliably holds the ball back.
+     * Transfer power (0..1, open loop) while the gate is closed between shots. 0 = stopped. A small value keeps the
+     * next ball pressed against the windmill for a quicker follow-up shot.
      */
     public static double TRANSFER_HOLD_POWER = 0.0;
-    /**
-     * JAM RECOVERY. If the transfer has been waiting for a bogged-down windmill for this long, the windmill and
-     * transfer run in reverse for {@link #UNJAM_REVERSE_SEC} and then feed again. After {@link #UNJAM_MAX_TRIES}
-     * tries in a row without the windmill recovering it stops trying ({@link #isJammed()}). 0 turns it off.
-     */
-    public static double UNJAM_AFTER_SEC = 0.30;
-    public static double UNJAM_REVERSE_SEC = 0.10;
-    public static int UNJAM_MAX_TRIES = 3;
-    /** Battery voltage the open-loop windmill feed power is referenced to (see {@link #setBatteryVoltage}). */
-    public static final double REFERENCE_VOLTAGE = 12.0;
     /** Motor currents are read this often (each read costs a hub round trip). */
     private static final double CURRENT_READ_SEC = 0.05;
 
     // ---------------------- Live settings (the tuning TeleOp changes these) ----------------------
     private double intakePower = INTAKE_POWER;
-    private double windmillIntakeReverseRpm = WINDMILL_INTAKE_REVERSE_RPM;
     private double transferFeedVelocity = TRANSFER_VELOCITY;
     private double transferIntakePower = TRANSFER_INTAKE_POWER;
 
     // ---------------------- State ----------------------
-    private enum WindmillState { OFF, INTAKE_REVERSE, CLEAR_REVERSE, FEED, EJECT, HOLD }
+    private enum WindmillState { OFF, FEED, EJECT, HOLD }
     private enum TransferState { STOPPED, GENTLE, FEED, REVERSE }
     private WindmillState windmillState = WindmillState.OFF;
     private TransferState transferState = TransferState.STOPPED;
     private boolean rollerIn = false;
     private boolean transferOpenLoop = false;
-    private double windmillTargetPower = 0, windmillPower = 0;
+    private double windmillPower = 0;
     private double transferTarget = 0, transferCommand = 0;
-    private boolean transferPaused = false;
-    private boolean windmillBraking = false;
-    private double batteryVoltage = REFERENCE_VOLTAGE;
-    private double pausedSeconds = 0, unjamRemaining = 0;
-    private int unjamTries = 0, unjamCount = 0;
-    private double slowSeconds = 0, overCurrentSeconds = 0, cooldownRemaining = 0, sinceCurrentRead = 0;
-    private double windmillAmps = 0, transferAmps = 0, windmillPeakAmps = 0, transferPeakAmps = 0;
+    private double overCurrentSeconds = 0, cooldownRemaining = 0, sinceCurrentRead = 0;
+    private double transferAmps = 0, transferPeakAmps = 0;
     private long lastUpdateNanos = 0;
     private String intakeStatus = "Off";
 
-    /**
-     * Initializes the roller, windmill and transfer motors. The windmill is open loop and floats; the transfer
-     * starts stopped with BRAKE.
-     */
     /** Re-reads the intake settings that are copied into this object (after they were changed). */
     public void applySettings() {
-        windmillIntakeReverseRpm = WINDMILL_INTAKE_REVERSE_RPM;
         transferIntakePower = TRANSFER_INTAKE_POWER;
+        if (windmill != null) windmill.setDirection(windmillDirection());
+        if (intake != null) intake.setDirection(MotorDirections.intake());
+        if (transfer != null) transfer.setDirection(MotorDirections.transfer());
     }
 
+    /** Direction of the windmill (Robot Settings > Motor directions). */
+    public static DcMotorSimple.Direction windmillDirection() { return MotorDirections.windmill(); }
+
+    /**
+     * Finds the windmill CRServo. The simulator only has a DC motor named "windmill"; that is used as a
+     * fallback so simulated runs still work (set open loop, coasting).
+     */
+    public static DcMotorSimple findWindmill(HardwareMap hwMap) {
+        try {
+            return hwMap.get(CRServo.class, WINDMILL_NAME);
+        } catch (RuntimeException noServo) {
+            DcMotorEx motor = hwMap.get(DcMotorEx.class, WINDMILL_NAME);   // throws if neither exists (intended)
+            motor.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
+            motor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
+            return motor;
+        }
+    }
+
+    /** Initializes the roller and transfer motors and the windmill servo. The transfer starts stopped with BRAKE. */
     public void init(HardwareMap hwMap) {
         RobotSettings.ensureLoaded();
         // Pick up the saved settings (the fields above were set when this object was created).
-        windmillIntakeReverseRpm = WINDMILL_INTAKE_REVERSE_RPM;
         transferIntakePower = TRANSFER_INTAKE_POWER;
         BulkReads.enable(hwMap);
         intake = hwMap.get(DcMotor.class, "intake");
-        intake.setDirection(DcMotorSimple.Direction.REVERSE);
+        intake.setDirection(MotorDirections.intake());
         intake.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
         intake.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
 
-        windmill = hwMap.get(DcMotorEx.class, "windmill");
-        windmill.setDirection(DcMotorSimple.Direction.FORWARD);
-        // Open loop, no brake: the encoder is still read for telemetry and the transfer pause, never for control.
-        windmill.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
-        windmill.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
-        windmillState = WindmillState.OFF;
-        windmillTargetPower = windmillPower = 0;
-        windmill.setPower(0);
+        windmill = findWindmill(hwMap);
+        windmill.setDirection(windmillDirection());
+        setWindmill(WindmillState.OFF);
 
         transfer = hwMap.get(DcMotorEx.class, "transfer");
-        transfer.setDirection(TRANSFER_DIRECTION);
+        transfer.setDirection(MotorDirections.transfer());
         transfer.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
         transferOpenLoop = false;
         transfer.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
@@ -197,10 +157,7 @@ public class Intake {
     // Public actions
     // =====================================================================
 
-    /**
-     * Runs the roller inwards and the transfer inward: full feed speed if the windmill is feeding, otherwise gently
-     * with the windmill turning slowly in reverse.
-     */
+    /** Runs the roller inwards and the transfer inward: full feed speed if the windmill is feeding, else gently. */
     public void start() {
         intakeStatus = "Running Inwards";
         intake.setPower(-intakePower);
@@ -224,12 +181,11 @@ public class Intake {
         stopTransfer();
     }
 
-    /** Stops only the roller. A windmill that was only turning slowly backwards for intaking stops too. */
+    /** Stops only the roller. */
     public void stopRoller() {
         intakeStatus = "Off";
         intake.setPower(0);
         rollerIn = false;
-        if (windmillState == WindmillState.INTAKE_REVERSE) setWindmill(WindmillState.OFF);
     }
 
     /** Sets a custom roller speed. Positive = inwards, negative = reverse (ejects). */
@@ -251,16 +207,15 @@ public class Intake {
         }
     }
 
-    /** Windmill forward at the feed speed AND the transfer at full feed speed. */
+    /** Windmill forward at 100% AND the transfer at full feed speed. */
     public void startWindmill() {
         setWindmill(WindmillState.FEED);
         transferAtVelocity(transferFeedVelocity, TransferState.FEED);
     }
 
     /**
-     * Closes the gate between shots: the windmill stops and BRAKES (or turns slowly backwards if
-     * {@link #WINDMILL_HOLD_REVERSE_RPM} is set) and the transfer stops, so the next ball stays where it is until
-     * the flywheel is back at speed. The roller is left as it was. Reopen with {@link #resumeWindmill()}.
+     * Closes the gate between shots: the windmill and transfer stop, so the next ball stays where it is until the
+     * flywheel is back at speed. The roller is left as it was. Reopen with {@link #resumeWindmill()}.
      */
     public void holdFeed() {
         intakeStatus = "Holding (flywheel recovering)";
@@ -269,18 +224,9 @@ public class Intake {
         else stopTransfer();
     }
 
-    /**
-     * Reopens the gate after {@link #holdFeed()}: the windmill goes straight to its feed power (no soft start, it
-     * was only stopped for a moment) and the transfer soft-starts behind it. Call {@link #start()} afterwards to
-     * bring the roller back in.
-     */
+    /** Reopens the gate after {@link #holdFeed()}: windmill at 100%, transfer soft-starts behind it. */
     public void resumeWindmill() {
-        setWindmill(WindmillState.FEED);
-        if (unjamRemaining <= 0) {
-            windmillPower = windmillTargetPower;
-            windmill.setPower(windmillPower);
-        }
-        transferAtVelocity(transferFeedVelocity, TransferState.FEED);
+        startWindmill();
     }
 
     /** @return true while the gate is closed by {@link #holdFeed()}. */
@@ -289,30 +235,9 @@ public class Intake {
     /** @return true while the roller is running inward (intaking or feeding). */
     public boolean isRollerIn() { return rollerIn; }
 
-    /** Shooting step 2: windmill forward at the feed speed only; roller and transfer stay off. */
-    public void startWindmillOnly() {
-        intakeStatus = "Windmill only";
-        intake.setPower(0);
-        rollerIn = false;
-        setWindmill(WindmillState.FEED);
-        stopTransfer();
-    }
-
-    /** Shooting step 1: windmill and transfer in reverse to unload them; the roller stays off. */
-    public void clearReverse() {
-        intakeStatus = "Clearing";
-        intake.setPower(0);
-        rollerIn = false;
-        setWindmill(WindmillState.CLEAR_REVERSE);
-        transferAtVelocity(-transferFeedVelocity, TransferState.REVERSE);
-    }
-
-    /**
-     * Stops windmill feeding. With the roller still running inward the windmill goes back to its slow reverse;
-     * otherwise it stops (floating). A transfer that was feeding drops to its gentle intake power.
-     */
+    /** Stops windmill feeding. A transfer that was feeding drops to its gentle intake power. */
     public void stopWindmill() {
-        setWindmill(rollerIn ? WindmillState.INTAKE_REVERSE : WindmillState.OFF);
+        setWindmill(WindmillState.OFF);
         if (transferState == TransferState.FEED) transferGentle();
     }
 
@@ -327,9 +252,6 @@ public class Intake {
         transferState = TransferState.STOPPED;
         transferCommand = transferTarget = 0;
         cooldownRemaining = overCurrentSeconds = 0;
-        transferPaused = false;
-        slowSeconds = 0;
-        pausedSeconds = 0;
     }
 
     /** @deprecated the transfer is a motor now; use {@link #startTransfer()}. */
@@ -350,16 +272,9 @@ public class Intake {
     public void setIntakePower(double power) { intakePower = Math.max(0, Math.min(1, power)); }
     public double getIntakePower() { return intakePower; }
 
-    /** Windmill reverse speed while intaking, motor RPM (open loop). */
-    public void setWindmillIntakeReverseRpm(double rpm) {
-        windmillIntakeReverseRpm = Math.max(0, Math.min(WINDMILL_FREE_RPM, rpm));
-        if (windmillState == WindmillState.INTAKE_REVERSE) setWindmill(WindmillState.INTAKE_REVERSE);
-    }
-    public double getWindmillIntakeReverseRpm() { return windmillIntakeReverseRpm; }
-
     /** Transfer full feed speed in motor RPM (direction stays the same as TRANSFER_VELOCITY). */
     public void setTransferFeedRpm(double rpm) {
-        double ticks = Math.max(0, Math.min(WINDMILL_MAX_FEED_VELOCITY, rpm * MOTOR_TICKS_PER_REV / 60.0));
+        double ticks = Math.max(0, Math.min(TRANSFER_MAX_VELOCITY, rpm * MOTOR_TICKS_PER_REV / 60.0));
         transferFeedVelocity = Math.signum(TRANSFER_VELOCITY) * ticks;
     }
     public double getTransferFeedRpm() { return Math.abs(transferFeedVelocity) * 60.0 / MOTOR_TICKS_PER_REV; }
@@ -368,119 +283,59 @@ public class Intake {
     public void setTransferIntakePower(double power) { transferIntakePower = Math.max(0, Math.min(1, power)); }
     public double getTransferIntakePower() { return transferIntakePower; }
 
-    /**
-     * Kept for Shooter: the windmill feeds at FULL power whatever the flywheel speed (a 312 RPM windmill cannot
-     * keep up with the flywheel anyway), so this only re-asserts the feed power.
-     */
-    public void setWindmillFeedFromFlywheel(double flywheelTargetTicksPerSec) {
-        if (windmillState == WindmillState.FEED) windmillTargetPower = windmillPowerFor(WindmillState.FEED);
-    }
+    /** Kept for Shooter and autonomous: the windmill always feeds at 100% power, so this does nothing. */
+    public void setWindmillFeedFromFlywheel(double flywheelTargetTicksPerSec) { }
 
-    /**
-     * Tells the intake the battery voltage (Shooter passes its cached reading every loop). The windmill is open
-     * loop, so its feed power is scaled by {@link #REFERENCE_VOLTAGE} / voltage to keep the same speed as the
-     * battery drains. Never called = no scaling.
-     */
-    public void setBatteryVoltage(double volts) {
-        if (Double.isNaN(volts) || volts < 6 || volts > 15) return;
-        batteryVoltage = volts;
-        if (windmillState == WindmillState.FEED) windmillTargetPower = windmillPowerFor(WindmillState.FEED);
-    }
+    /** Kept for Shooter: the windmill servo already runs at 100% power, so the battery voltage is not used. */
+    public void setBatteryVoltage(double volts) { }
 
     // =====================================================================
     // Per-loop update
     // =====================================================================
 
     /**
-     * Call once per loop (Shooter.update/updateSpinupOnly and the autonomous feeder already do). Runs the soft
-     * starts, the transfer overcurrent back-off and pause, and samples motor currents.
+     * Call once per loop (Shooter.update/updateSpinupOnly and the autonomous feeder already do). Runs the transfer
+     * soft start and overcurrent protection, and samples the transfer current.
      */
     public void update() {
         long now = System.nanoTime();
         double dt = lastUpdateNanos == 0 ? 0 : Math.min(0.1, (now - lastUpdateNanos) / 1e9);
         lastUpdateNanos = now;
-        if (windmill == null) return;
-
-        // Windmill soft start (forward feeding only; reverse speeds are small and applied directly).
-        if (unjamRemaining <= 0 && windmillPower != windmillTargetPower) {
-            double step = WINDMILL_RAMP_POWER_PER_SEC * dt;
-            double diff = windmillTargetPower - windmillPower;
-            windmillPower = Math.abs(diff) <= step ? windmillTargetPower : windmillPower + Math.signum(diff) * step;
-            windmill.setPower(windmillPower);
-        }
+        if (transfer == null) return;
 
         updateTransferRamp(dt);
         sinceCurrentRead += dt;
         if (sinceCurrentRead >= CURRENT_READ_SEC) {
             double readDt = sinceCurrentRead;
             sinceCurrentRead = 0;
-            windmillAmps = windmill.getCurrent(CurrentUnit.AMPS);
             transferAmps = transfer.getCurrent(CurrentUnit.AMPS);
-            windmillPeakAmps = Math.max(windmillPeakAmps, windmillAmps);
             transferPeakAmps = Math.max(transferPeakAmps, transferAmps);
             updateTransferOvercurrent(readDt);
         }
-        updateTransferGate(dt);
     }
 
     // ---------------------- Telemetry getters ----------------------
-    public double getWindmillCurrentAmps() { return windmillAmps; }
-    public double getWindmillPeakCurrentAmps() { return windmillPeakAmps; }
     public double getTransferCurrentAmps() { return transferAmps; }
     public double getTransferPeakCurrentAmps() { return transferPeakAmps; }
-    public void resetPeakCurrent() { windmillPeakAmps = 0; transferPeakAmps = 0; }
-    /** Windmill measured speed in motor RPM (encoder), negative when reversing. */
-    public double getWindmillMeasuredRpm() { return windmill == null ? 0 : windmill.getVelocity() * 60.0 / WINDMILL_TICKS_PER_REV; }
+    public void resetPeakCurrent() { transferPeakAmps = 0; }
     /** Windmill power currently applied (-1..1). */
     public double getWindmillPower() { return windmillPower; }
-    public boolean isTransferPaused() { return transferPaused; }
-    /** @return true while the windmill and transfer are backing up to free a jam. */
-    public boolean isUnjamming() { return unjamRemaining > 0; }
-    /** @return true when jam recovery has given up; reverse the intake (eject) or stop to clear it. */
-    public boolean isJammed() { return transferPaused && unjamRemaining <= 0 && unjamTries >= UNJAM_MAX_TRIES; }
-    /** @return how many times jam recovery has run since init (for telemetry / tuning). */
-    public int getUnjamCount() { return unjamCount; }
+    /** No jam detection any more (no dead spots, and the servo has no encoder): always false. */
+    public boolean isJammed() { return false; }
     public boolean isTransferOvercurrentCooling() { return cooldownRemaining > 0; }
 
     // =====================================================================
-    // Windmill helpers
+    // Windmill
     // =====================================================================
 
-    private double windmillPowerFor(WindmillState state) {
-        switch (state) {
-            case INTAKE_REVERSE: return -windmillIntakeReverseRpm / WINDMILL_FREE_RPM;
-            case CLEAR_REVERSE:
-            case EJECT:          return -WINDMILL_REVERSE_RPM / WINDMILL_FREE_RPM;
-            case FEED:           return 1.0;   // always full power while feeding
-            case HOLD:           return -WINDMILL_HOLD_REVERSE_RPM / WINDMILL_FREE_RPM;
-            default:             return 0;
-        }
-    }
-
     private void setWindmill(WindmillState state) {
-        if (state == WindmillState.FEED && unjamRemaining > 0) return;   // jam recovery owns the windmill for a moment
-        unjamRemaining = 0;
-        // Brake only while holding the gate closed; everywhere else the windmill floats as before.
-        boolean brake = state == WindmillState.HOLD;
-        if (brake != windmillBraking) {
-            windmill.setZeroPowerBehavior(brake ? DcMotor.ZeroPowerBehavior.BRAKE : DcMotor.ZeroPowerBehavior.FLOAT);
-            windmillBraking = brake;
-        }
-        if (state != WindmillState.FEED && state != WindmillState.HOLD) unjamTries = 0;
-        double target = windmillPowerFor(state);
-        if (state == WindmillState.FEED) {
-            // Soft start: from rest or reverse, begin at a fraction of the feed power and ramp up in update().
-            if (windmillState != WindmillState.FEED || windmillPower <= 0) {
-                windmillPower = WINDMILL_START_FRACTION * target;
-                if (lastUpdateNanos == 0) lastUpdateNanos = System.nanoTime();
-            }
-        } else {
-            windmillPower = target;   // stop and the small reverse speeds apply immediately
-        }
         windmillState = state;
-        windmillTargetPower = target;
+        switch (state) {
+            case FEED:  windmillPower = WINDMILL_FEED_POWER; break;    // 100% forward
+            case EJECT: windmillPower = -WINDMILL_FEED_POWER; break;   // 100% backward
+            default:    windmillPower = 0; break;                      // OFF and HOLD: stopped
+        }
         windmill.setPower(windmillPower);
-        if (state != WindmillState.FEED) { transferPaused = false; slowSeconds = 0; pausedSeconds = 0; }
     }
 
     // =====================================================================
@@ -488,25 +343,16 @@ public class Intake {
     // =====================================================================
 
     private void transferInward() {
-        if (windmillState == WindmillState.FEED) {
-            transferAtVelocity(transferFeedVelocity, TransferState.FEED);
-        } else {
-            setWindmill(WindmillState.INTAKE_REVERSE);
-            transferGentle();
-        }
+        if (windmillState == WindmillState.FEED) transferAtVelocity(transferFeedVelocity, TransferState.FEED);
+        else transferGentle();
     }
 
     private boolean transferClosedLoopRunning() {
         return !transferOpenLoop && (transferState == TransferState.FEED || transferState == TransferState.REVERSE);
     }
 
-    private boolean transferHeldBack() {
-        return cooldownRemaining > 0 || (transferState == TransferState.FEED && transferPaused);
-    }
-
     /** Closed-loop transfer velocity (ticks/sec) with soft start. */
     private void transferAtVelocity(double ticksPerSec, TransferState state) {
-        if (state == TransferState.FEED && unjamRemaining > 0) return;   // jam recovery owns the transfer for a moment
         if (transferOpenLoop) {
             transfer.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
             transferOpenLoop = false;
@@ -517,12 +363,12 @@ public class Intake {
             if (lastUpdateNanos == 0) lastUpdateNanos = System.nanoTime();
         }
         transferState = state;
-        transfer.setVelocity(transferHeldBack() ? 0 : transferCommand);
+        transfer.setVelocity(cooldownRemaining > 0 ? 0 : transferCommand);
     }
 
     /**
      * Open-loop low power inward. Open loop on purpose: a velocity PID would ramp to full power when a ball
-     * stalls against the windmill.
+     * stalls against the stopped windmill.
      */
     private void transferGentle() { transferGentle(transferIntakePower); }
 
@@ -535,7 +381,6 @@ public class Intake {
         transferState = TransferState.GENTLE;
         transferCommand = transferTarget = 0;
         cooldownRemaining = overCurrentSeconds = 0;
-        transferPaused = false;
     }
 
     private void updateTransferRamp(double dt) {
@@ -545,11 +390,11 @@ public class Intake {
             if (cooldownRemaining <= 0) {
                 cooldownRemaining = 0;
                 transferCommand = TRANSFER_START_FRACTION * transferTarget;
-                transfer.setVelocity(transferHeldBack() ? 0 : transferCommand);
+                transfer.setVelocity(transferCommand);
             }
             return;
         }
-        if (transferHeldBack() || transferCommand == transferTarget) return;
+        if (transferCommand == transferTarget) return;
         double step = TRANSFER_RAMP_TICKS_PER_SEC2 * dt;
         double diff = transferTarget - transferCommand;
         transferCommand = Math.abs(diff) <= step ? transferTarget : transferCommand + Math.signum(diff) * step;
@@ -557,7 +402,7 @@ public class Intake {
     }
 
     private void updateTransferOvercurrent(double readDt) {
-        boolean armed = TRANSFER_CURRENT_LIMIT_AMPS > 0 && transferClosedLoopRunning() && !transferHeldBack()
+        boolean armed = TRANSFER_CURRENT_LIMIT_AMPS > 0 && transferClosedLoopRunning() && cooldownRemaining <= 0
                 && Math.abs(transferCommand) >= 0.9 * Math.abs(transferTarget);   // ignore the start-up surge
         if (!armed || transferAmps <= TRANSFER_CURRENT_LIMIT_AMPS) { overCurrentSeconds = 0; return; }
         overCurrentSeconds += readDt;
@@ -567,75 +412,5 @@ public class Intake {
             transferCommand = 0;
             transfer.setVelocity(0);
         }
-    }
-
-    /** Pauses the transfer while a feeding windmill is bogged down, and backs both up if it stays bogged down. */
-    private void updateTransferGate(double dt) {
-        if (unjamRemaining > 0) {
-            unjamRemaining -= dt;
-            if (unjamRemaining <= 0) endUnjam();
-            return;
-        }
-        boolean active = TRANSFER_PAUSE_BELOW > 0 && windmillState == WindmillState.FEED
-                && transferState == TransferState.FEED && windmillTargetPower > 0
-                && windmillPower >= 0.95 * windmillTargetPower;   // ignore the soft-start ramp
-        if (!active) {
-            slowSeconds = 0;
-            pausedSeconds = 0;
-            if (transferPaused) { transferPaused = false; restartTransferSoft(); }
-            return;
-        }
-        // Expected speed follows the battery: the same power turns the windmill slower on a low battery.
-        double expected = windmillPower * WINDMILL_MAX_FEED_VELOCITY * batteryVoltage / REFERENCE_VOLTAGE;
-        double ratio = windmill.getVelocity() / expected;
-        if (!transferPaused) {
-            slowSeconds = ratio < TRANSFER_PAUSE_BELOW ? slowSeconds + dt : 0;
-            if (slowSeconds >= TRANSFER_PAUSE_DELAY_SEC) {
-                transferPaused = true;
-                pausedSeconds = 0;
-                transferCommand = 0;
-                transfer.setVelocity(0);
-            }
-        } else if (ratio > TRANSFER_RESUME_ABOVE) {
-            transferPaused = false;
-            slowSeconds = 0;
-            pausedSeconds = 0;
-            unjamTries = 0;
-            restartTransferSoft();
-        } else {
-            pausedSeconds += dt;
-            if (UNJAM_AFTER_SEC > 0 && pausedSeconds >= UNJAM_AFTER_SEC && unjamTries < UNJAM_MAX_TRIES) startUnjam();
-        }
-    }
-
-    /** Backs the windmill and transfer up for a moment to free a ball wedged at the windmill. */
-    private void startUnjam() {
-        unjamTries++;
-        unjamCount++;
-        unjamRemaining = UNJAM_REVERSE_SEC;
-        pausedSeconds = 0;
-        windmillPower = -WINDMILL_REVERSE_RPM / WINDMILL_FREE_RPM;
-        windmill.setPower(windmillPower);
-        transferCommand = 0;
-        transfer.setVelocity(-transferFeedVelocity);
-    }
-
-    /** After the back-up: soft-start the windmill forward again and let the transfer follow. */
-    private void endUnjam() {
-        unjamRemaining = 0;
-        if (windmillState != WindmillState.FEED) return;
-        windmillPower = WINDMILL_START_FRACTION * windmillTargetPower;
-        windmill.setPower(windmillPower);
-        transferPaused = false;
-        slowSeconds = 0;
-        pausedSeconds = 0;
-        if (transferState == TransferState.FEED) restartTransferSoft(); else transfer.setVelocity(0);
-    }
-
-    private void restartTransferSoft() {
-        if (transferState != TransferState.FEED || cooldownRemaining > 0) return;
-        transferTarget = transferFeedVelocity;
-        transferCommand = TRANSFER_START_FRACTION * transferFeedVelocity;
-        transfer.setVelocity(transferCommand);
     }
 }

@@ -4,6 +4,7 @@ import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 
+import org.firstinspires.ftc.teamcode.subsystems.MotorDirections;
 import org.firstinspires.ftc.teamcode.subsystems.RobotSettings;
 import org.firstinspires.ftc.teamcode.subsystems.Turret;
 
@@ -24,7 +25,7 @@ import org.firstinspires.ftc.teamcode.subsystems.Turret;
  * <p>Tuning order:
  * <ol>
  *   <li>PLAIN POWER: push the stick right. The turret must turn clockwise and the angle must go DOWN.
- *       If not, change "Reversed", point it forward again and press B.</li>
+ *       If not, change "Turret reversed", point it forward again and press B.</li>
  *   <li>PID: raise kP until the step test (Y/X) gets there quickly and overshoots a little.</li>
  *   <li>Raise kD until the overshoot is gone.</li>
  *   <li>If it stops a few degrees short, raise kS until it just reaches the target.</li>
@@ -36,7 +37,7 @@ import org.firstinspires.ftc.teamcode.subsystems.Turret;
 public final class TeleOp_TurretTestTune extends OpMode {
     private static final String GROUP = "Turret";
     private static final String[] TUNABLE = {
-            "kP", "kD", "kS", "kI", "Max power", "Tolerance deg", "Stick deg per s", "Reversed"
+            "kP", "kD", "kS", "kI", "Max power", "Tolerance deg", "Stick deg per s", "Turret reversed"
     };
 
     private Turret turret;
@@ -102,17 +103,17 @@ public final class TeleOp_TurretTestTune extends OpMode {
         int direction = (gamepad2.dpadRightWasPressed() ? 1 : 0) - (gamepad2.dpadLeftWasPressed() ? 1 : 0);
         if (direction == 0) return;
 
-        RobotSettings.Setting setting = RobotSettings.find(GROUP, TUNABLE[selected]);
+        RobotSettings.Setting setting = find(selected);
         if (setting == null) return;
         double step = setting.step;
         if (setting.kind == RobotSettings.Kind.NUMBER) {
             if (gamepad2.left_bumper) step *= 10;
             if (gamepad2.right_bumper) step /= 10;
         }
-        boolean wasReversed = Turret.REVERSED;
+        boolean wasReversed = MotorDirections.TURRET_REVERSED;
         setting.set(setting.get() + direction * step);
         message = RobotSettings.save() ? setting.label + " = " + setting.text() + " (saved)" : RobotSettings.problem();
-        if (Turret.REVERSED != wasReversed) {
+        if (MotorDirections.TURRET_REVERSED != wasReversed) {
             buildTurret();
             message += " - point the turret forward and press B";
         }
@@ -136,12 +137,18 @@ public final class TeleOp_TurretTestTune extends OpMode {
         telemetry.addData("Travel", "%.0f to %.0f deg", Turret.MIN_DEGREES, Turret.MAX_DEGREES);
         telemetry.addLine();
         for (int i = 0; i < TUNABLE.length; i++) {
-            RobotSettings.Setting s = RobotSettings.find(GROUP, TUNABLE[i]);
+            RobotSettings.Setting s = find(i);
             if (s != null) telemetry.addData((i == selected ? ">> " : "   ") + s.label, s.text());
         }
         if (!message.isEmpty()) telemetry.addLine(message);
-        RobotSettings.Setting current = RobotSettings.find(GROUP, TUNABLE[selected]);
+        RobotSettings.Setting current = find(selected);
         if (current != null) telemetry.addLine(current.help);
+    }
+
+    /** "Turret reversed" lives in Motor directions with every other motor; the rest are in Turret. */
+    private static RobotSettings.Setting find(int index) {
+        String label = TUNABLE[index];
+        return RobotSettings.find(label.equals("Turret reversed") ? "Motor directions" : GROUP, label);
     }
 
     @Override
