@@ -10,7 +10,6 @@ import com.qualcomm.hardware.gobilda.GoBildaPinpointDriver;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.util.ElapsedTime;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
-import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import org.firstinspires.ftc.teamcode.subsystems.InSimulator;
 import org.firstinspires.ftc.teamcode.subsystems.Limelight;
 import org.firstinspires.ftc.teamcode.subsystems.ShotConfig;
@@ -56,9 +55,7 @@ public abstract class TurretTwoTipAuto extends OpMode {
     public static final double SHOT_RECOVERY_WAIT_SECONDS=.16;
     public static final double FLOWER_LINEUP_RIGHT_INCHES=3.0;
     public static final double SHOT_STANDOFF_EXTRA_INCHES=1.8;
-    // Measure on the real turret before enabling this OpMode on the robot.
-    public static DcMotorSimple.Direction TURRET_DIRECTION=DcMotorSimple.Direction.FORWARD;
-    public static double PIVOT_FORWARD=0,PIVOT_LEFT=0,LENS_FORWARD=0,LENS_RIGHT=0;
+    // Turret direction, offsets and PID come from Robot Settings > Turret (same values as the Turret Test + Tune OpMode).
     private static final double HIVE_X_IN=.32385/.0254;
     private static final double HIVE_MOUTH_Y_IN=.392176/.0254;
     private static final double SHOT_TRIM_PER_INCH=20;
@@ -170,8 +167,7 @@ public abstract class TurretTwoTipAuto extends OpMode {
         intake.init(hardwareMap);shooter.init(hardwareMap,intake);
         flowerArm.init(hardwareMap,true);ready=true;
         DcMotorEx turretMotor=hardwareMap.tryGet(DcMotorEx.class,"turret");
-        if(turretMotor!=null)turret=new Turret(turretMotor,
-                TURRET_DIRECTION,Turret.ticksPerRevolution(),Turret.MIN_DEGREES,Turret.MAX_DEGREES,PIVOT_FORWARD,PIVOT_LEFT,LENS_FORWARD,LENS_RIGHT);
+        if(turretMotor!=null)turret=new Turret(turretMotor);
         camera.initSafely(hardwareMap,ShotConfig.APRILTAG_PIPELINE);
         // A fresh simulator run starts at physical zero. The robot uses the driver's marked zero.
         if(InSimulator.YES&&turret!=null)turret.setForwardZero();

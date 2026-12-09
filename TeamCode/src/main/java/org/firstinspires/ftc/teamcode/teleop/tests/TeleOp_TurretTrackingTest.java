@@ -4,7 +4,6 @@ import com.pedropathing.follower.Follower;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
-import com.qualcomm.robotcore.hardware.DcMotorSimple;
 
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 import org.firstinspires.ftc.teamcode.subsystems.Limelight;
@@ -13,12 +12,7 @@ import org.firstinspires.ftc.teamcode.subsystems.Turret;
 
 @TeleOp(name = "Turret Tracking Test", group = "Tests")
 public final class TeleOp_TurretTrackingTest extends OpMode {
-    // Measure on the actual turret. Positive ticks and positive angles must both be CCW.
-    private static final DcMotorSimple.Direction DIRECTION = DcMotorSimple.Direction.FORWARD;
-
-    // Inches. Pivot is measured from Pedro's chassis origin. Lens is measured from the turret pivot.
-    private static final double PIVOT_FORWARD = 0, PIVOT_LEFT = 0;
-    private static final double LENS_FORWARD = 0, LENS_RIGHT = 0;
+    // Direction, offsets and PID come from Robot Settings > Turret (set them with Turret Test + Tune).
 
     private final Limelight camera = new Limelight();
     private Follower follower;
@@ -30,9 +24,7 @@ public final class TeleOp_TurretTrackingTest extends OpMode {
     @Override
     public void init() {
         try {
-            turret = new Turret(hardwareMap.get(DcMotorEx.class, "turret"),
-                    DIRECTION, Turret.ticksPerRevolution(), Turret.MIN_DEGREES, Turret.MAX_DEGREES,
-                    PIVOT_FORWARD, PIVOT_LEFT, LENS_FORWARD, LENS_RIGHT);
+            turret = new Turret(hardwareMap.get(DcMotorEx.class, "turret"));
             follower = Constants.create(hardwareMap);
             cameraReady = camera.initSafely(hardwareMap, ShotConfig.APRILTAG_PIPELINE);
         } catch (RuntimeException error) {
@@ -61,10 +53,12 @@ public final class TeleOp_TurretTrackingTest extends OpMode {
             follower.update();
             if (cameraReady) camera.update();
             int jog = (gamepad1.dpad_left ? 1 : 0) - (gamepad1.dpad_right ? 1 : 0);
-            turret.update(follower.pose(), follower.velocity(),
-                    cameraReady ? camera.getLastResult() : null, blue,
-                    gamepad1.left_bumper && jog == 0);
-            if (jog != 0) turret.jog(jog);
+            if (jog != 0) {
+                turret.manual(0.5 * jog);
+            } else {
+                turret.update(follower.pose(), follower.velocity(),
+                        cameraReady ? camera.getLastResult() : null, blue, gamepad1.left_bumper);
+            }
         }
         showStatus();
     }

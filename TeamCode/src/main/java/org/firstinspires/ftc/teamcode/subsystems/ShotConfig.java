@@ -12,7 +12,7 @@ package org.firstinspires.ftc.teamcode.subsystems;
  * behaves exactly as it does with manual presets.
  *
  * <p>The camera mount numbers (height, forward offset, pitch) are NOT here: they live in
- * {@code Auton/cycles/LimelightMount.java} because autonomous uses the same ones.
+ * {@code subsystems/LimelightMount.java} because autonomous uses the same ones.
  */
 public final class ShotConfig {
     private ShotConfig() { }

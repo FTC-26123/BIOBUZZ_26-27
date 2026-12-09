@@ -13,8 +13,9 @@ import org.firstinspires.ftc.robotcore.external.Telemetry;
  * Launcher flywheel subsystem.
  *
  * Features:
- *  - Software flywheel boost and feedforward + proportional velocity hold
- *  - Battery voltage compensation of the feedforward term
+ *  - Bang-bang: full power while the wheel is far below target (fast spin-up and recovery after a shot)
+ *  - PIDF velocity hold near target: kS + kV x target (feedforward) + kP, kI, kD on the filtered speed
+ *  - Battery voltage compensation (can be switched off for tuning)
  *  - One ball at a time: feeding only happens while the flywheel is inside its speed window. The moment a shot
  *    pulls the speed down, the gate closes (windmill braked, transfer stopped) and reopens as soon as the speed
  *    is back, so every ball leaves at the target speed with no extra waiting
@@ -98,21 +99,43 @@ public class Shooter {
     private boolean voltageRead = false;
 
     // ---------------------- Flywheel gains (normalized at 12 V) ----------------------
-    // Code defaults only. The values used are the ones saved on the robot (Robot Settings OpMode or the
-    // "Shooter PIDF Manual" tuning OpMode), so changing them never needs a rebuild.
-    // Flywheel control as in "PID Control Full Course: Flywheels" (B. Pratt): power = kS + kV x target + kP x error.
-    // kS = power that just starts the wheel turning, kV (field name kF) = power per tick/sec, kP = correction.
-    public static double kS = 0.18;
-    public static double kP = 0.0010;
+    // All start at 0: tune them with the "Shooter Auto Tune (EASY)" OpMode, which saves them to
+    // Robot Settings > Shooter PIDF. The saved values are the ones every OpMode uses (no rebuild needed).
+    // Flywheel control as in "PID Control Full Course: Flywheels" (B. Pratt):
+    //   power = kS + kV x target + kP x error + kI x sum(error) - kD x d(speed)/dt
+    // kS = power that just starts the wheel turning, kV (field name kF) = power per tick/sec.
+    public static double kS = 0;
     /** kV: feedforward power per tick/sec of target (called kF in older code). */
-    public static double kF = 0.000480;
+    public static double kF = 0;
+    public static double kP = 0;
+    /** Usually 0 on a flywheel. Only adds up within INTEGRAL_ZONE of the target. */
+    public static double kI = 0;
+    /** Usually 0 on a flywheel. Acts on the filtered speed, so changing the target gives no kick. */
+    public static double kD = 0;
 
-    /** Tuning only: NORMAL = full controller, KS_ONLY = power is just kS, FEEDFORWARD_ONLY = kS + kV, no kP. */
-    public enum TuneMode { NORMAL, KS_ONLY, FEEDFORWARD_ONLY }
+    // ---------------------- Bang-bang ----------------------
+    /** Full power while the wheel is more than BANG_BANG_ON_BELOW under target, until within BANG_BANG_OFF_BELOW. */
+    public static boolean BANG_BANG = true;
+    public static double BANG_BANG_ON_BELOW = 350;
+    public static double BANG_BANG_OFF_BELOW = 200;
+
+    /** Scale the power by 12 V / battery so a low battery shoots the same. */
+    public static boolean VOLTAGE_COMPENSATION = true;
+
+    /**
+     * Tuning only: NORMAL = full controller, KS_ONLY = power is just kS, FEEDFORWARD_ONLY = kS + kV, no feedback,
+     * OPEN_LOOP = exactly {@link #setOpenLoopPower} (no feedforward, no voltage scaling).
+     */
+    public enum TuneMode { NORMAL, KS_ONLY, FEEDFORWARD_ONLY, OPEN_LOOP }
     private TuneMode tuneMode = TuneMode.NORMAL;
+    private double openLoopPower = 0;
+
+    /** Tuning only (TuneMode.OPEN_LOOP): this exact motor power. */
+    public void setOpenLoopPower(double power) { openLoopPower = Math.max(0, Math.min(1, power)); }
     private boolean boosting;
-    private static final double BOOST_ENTER_ERROR = 350;
-    private static final double BOOST_EXIT_ERROR = 200;
+    private static final double INTEGRAL_ZONE = 150;       // ticks/sec
+    private static final double MAX_INTEGRAL_POWER = 0.15;
+    private double integralSum, lastFilteredVelocity;
 
     /** Tuning OpModes only. Every other OpMode leaves this at NORMAL. */
     public void setTuneMode(TuneMode mode) {
@@ -122,7 +145,7 @@ public class Shooter {
 
     private static final double FILTER_SECONDS = 0.035;
     private static final double FIRST_SETTLE_SECONDS = 0.10;
-    private static final double MAX_PROPORTIONAL_TRIM = 0.18;
+    private static final double MAX_FEEDBACK_POWER = 0.25;   // most that kP + kI + kD can add or take away
     private double filteredVelocity;
     private double lastPower;
     private final ElapsedTime filterTimer = new ElapsedTime();
@@ -469,7 +492,8 @@ public class Shooter {
         telemetry.addData("Target (t/s)", "%.0f", getTargetLaunchPower());
         telemetry.addData("Velocity (t/s)", "%.0f", velocity);
         telemetry.addData("Power", "%.3f", lastPower);
-        telemetry.addData("Flywheel control", boosting ? "Full-power boost" : "Voltage FF + P");
+        telemetry.addData("Flywheel control", boosting ? "Bang-bang (full power)"
+                : VOLTAGE_COMPENSATION ? "PIDF + voltage comp" : "PIDF");
         telemetry.addData("Battery (V)", "%.2f", getBatteryVoltage());
         telemetry.addData("Ready (+/-50)", isReady());
         telemetry.addData("Feed step", feedStage.name());
@@ -544,6 +568,7 @@ public class Shooter {
     private void resetControl() {
         filterTimer.reset();
         filterInitialized = false;
+        integralSum = 0;
     }
 
     private void updateFlywheelPower() {
@@ -557,19 +582,34 @@ public class Shooter {
             applyPower(0);
             return;
         }
-
-        if (!filterInitialized || dt > 0.25) {
+        if (tuneMode == TuneMode.OPEN_LOOP) {
+            endBoost();
             filteredVelocity = velocity;
+            lastFilteredVelocity = velocity;
+            filterInitialized = true;
+            applyPower(openLoopPower);
+            return;
+        }
+
+        boolean fresh = !filterInitialized || dt > 0.25;
+        if (fresh) {
+            filteredVelocity = velocity;
+            lastFilteredVelocity = velocity;
+            integralSum = 0;
             filterInitialized = true;
         } else {
             double alpha = -Math.expm1(-dt / FILTER_SECONDS);
             filteredVelocity += alpha * (velocity - filteredVelocity);
         }
 
+        // Bang-bang: full power far below target, back to PIDF once close (hysteresis between the two numbers).
         double deficit = target - velocity;
-        boosting = tuneMode == TuneMode.NORMAL
-                && deficit > (boosting ? BOOST_EXIT_ERROR : BOOST_ENTER_ERROR);
+        double offBelow = Math.min(BANG_BANG_OFF_BELOW, BANG_BANG_ON_BELOW);
+        boosting = BANG_BANG && tuneMode == TuneMode.NORMAL
+                && deficit > (boosting ? offBelow : BANG_BANG_ON_BELOW);
         if (boosting) {
+            integralSum = 0;
+            lastFilteredVelocity = filteredVelocity;
             applyPower(1);
             return;
         }
@@ -579,13 +619,26 @@ public class Shooter {
         double staticDuty = simulated ? 0 : kS;
         double speedGain = simulated ? 1.0 / 2800.0 : kF;
         double proportionalGain = simulated ? .001 : kP;
+        double integralGain = simulated ? 0 : kI;
+        double derivativeGain = simulated ? 0 : kD;
         double referenceDuty = staticDuty;
         if (tuneMode != TuneMode.KS_ONLY) referenceDuty += speedGain * target;
         if (tuneMode == TuneMode.NORMAL) {
-            double trim = proportionalGain * (target - filteredVelocity);
-            referenceDuty += Math.max(-MAX_PROPORTIONAL_TRIM, Math.min(MAX_PROPORTIONAL_TRIM, trim));
+            double error = target - filteredVelocity;
+            if (!fresh && Math.abs(error) < INTEGRAL_ZONE) integralSum += error * dt;
+            if (integralGain > 0) {
+                double limit = MAX_INTEGRAL_POWER / integralGain;
+                integralSum = Math.max(-limit, Math.min(limit, integralSum));
+            } else {
+                integralSum = 0;
+            }
+            double acceleration = fresh || dt <= 0 ? 0 : (filteredVelocity - lastFilteredVelocity) / dt;
+            double feedback = proportionalGain * error + integralGain * integralSum - derivativeGain * acceleration;
+            referenceDuty += Math.max(-MAX_FEEDBACK_POWER, Math.min(MAX_FEEDBACK_POWER, feedback));
         }
-        applyPower(referenceDuty * REFERENCE_VOLTAGE / getBatteryVoltage());
+        lastFilteredVelocity = filteredVelocity;
+        double voltageScale = VOLTAGE_COMPENSATION ? REFERENCE_VOLTAGE / getBatteryVoltage() : 1;
+        applyPower(referenceDuty * voltageScale);
     }
 
     private void applyPower(double duty) {

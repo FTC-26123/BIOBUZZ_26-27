@@ -181,12 +181,7 @@ public final class AutoConfig {
      * (about 22-23 s), so 30 means "wait as long as it is still useful". Lower it to leave earlier.
      */
     public static double DOWN_MAX_WAIT_SEC = 30.0;
-    /**
-     * FILL IN (measure): our basket counts as UP when its AprilTags are higher than this above the floor
-     * (inches). The autonomous code's field model has the tags near 34-39 in when down and 48-53 in when up, so
-     * the default is the midpoint. Check both numbers on the real field (telemetry "Tag height").
-     */
-    public static double BASKET_UP_TAG_HEIGHT_IN = 43.7;
+    // Basket UP tag height moved to subsystems/LimelightMount.BASKET_UP_TAG_HEIGHT_IN (one copy for TeleOp and autonomous).
     /** The basket must look UP for this long without a break before we shoot (it swings when it tips). */
     public static double TIP_CONFIRM_SEC = 0.65;
     /**

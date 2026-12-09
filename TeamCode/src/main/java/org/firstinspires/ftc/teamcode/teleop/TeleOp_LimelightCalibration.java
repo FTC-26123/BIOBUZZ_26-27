@@ -8,7 +8,7 @@ import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.Pose3D;
 import org.firstinspires.ftc.robotcore.external.navigation.Position;
-import org.firstinspires.ftc.teamcode.Auton.cycles.LimelightMount;
+import org.firstinspires.ftc.teamcode.subsystems.LimelightMount;
 import org.firstinspires.ftc.teamcode.subsystems.Limelight;
 import org.firstinspires.ftc.teamcode.subsystems.RobotSettings;
 import org.firstinspires.ftc.teamcode.subsystems.ShotConfig;
@@ -20,7 +20,7 @@ import java.util.Locale;
 /**
  * LIMELIGHT CALIBRATION: works out the camera's tilt (Pitch deg) and how far the lens is in front of the robot centre
  * (Forward in) from two taped distances, so neither has to be measured. Height and left/right are the measured values
- * in LimelightMount (12 3/8 in, centred).
+ * in LimelightMount (15.5 in, centred).
  *
  * <pre>
  * 1. Cell UP. Tape a line on the floor straight out from the point under the MIDDLE of the cell's tag sticker.

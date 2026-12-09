@@ -4,78 +4,114 @@ import com.pedropathing.math.Pose;
 import com.pedropathing.math.Velocity;
 import com.qualcomm.hardware.limelightvision.LLResult;
 import com.qualcomm.hardware.limelightvision.LLResultTypes;
-import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
-import org.firstinspires.ftc.robotcore.external.navigation.Pose3D;
-import org.firstinspires.ftc.robotcore.external.navigation.Position;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
 
+import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
+import org.firstinspires.ftc.robotcore.external.navigation.Pose3D;
+import org.firstinspires.ftc.robotcore.external.navigation.Position;
+
 import java.util.ArrayDeque;
 import java.util.Deque;
 
-/** A limited-travel turret with a Limelight that rotates with it. Pedro positions are in inches. */
+/**
+ * Turret on a motor with a Limelight that turns with it. Angles: 0 = straight forward, positive = counter-clockwise
+ * seen from above. Pedro positions are in inches.
+ *
+ * <p>Travel is +/-270 degrees. Every request is turned into the matching angle that fits inside that travel: asking
+ * for 280 degrees becomes -80, so the turret swings the long way round instead of twisting its wires past the limit.
+ *
+ * <p>Position control is our own PID (not the motor's RUN_TO_POSITION). The gains below are code defaults only:
+ * tune them with the "Turret Test + Tune" OpMode, which saves them to Robot Settings > Turret. Autonomous and every
+ * TeleOp read the same saved values.
+ */
 public final class Turret {
-    /** 117 RPM Yellow Jacket and the 64T-to-176T turret reduction. */
-    public static final double MIN_DEGREES = -180, MAX_DEGREES = 180;
+    /** Soft travel limits either side of straight forward. */
+    public static final double MIN_DEGREES = -270, MAX_DEGREES = 270;
+    /** 117 RPM Yellow Jacket through the 64T-to-176T turret reduction. */
     public static final double REAL_TURRET_TICKS_PER_REV = 1425.1 * (176.0 / 64.0);
     private static final double SIM_TURRET_TICKS_PER_REV = 1440.0;
 
-    public static double ticksPerRevolution() {
-        return InSimulator.YES ? SIM_TURRET_TICKS_PER_REV : REAL_TURRET_TICKS_PER_REV;
-    }
+    // ---------------------- Saved in Robot Settings > Turret ----------------------
+    /** Power per degree of error. 0 = untuned (the test OpMode then drives the turret with plain power). */
+    public static double kP = 0;
+    /** Power per degree-second of error, only inside I_ZONE_DEGREES. */
+    public static double kI = 0;
+    /** Power per degree/second of turret speed (damping). */
+    public static double kD = 0;
+    /** Smallest power that makes the turret move (friction). Added outside the tolerance. */
+    public static double kS = 0;
+    public static double MAX_POWER = 0.4;
+    public static double TOLERANCE_DEGREES = 0.5;
+    public static double I_ZONE_DEGREES = 10;
+    /** Joystick speed: full stick moves the target this many degrees per second. */
+    public static double MANUAL_DEGREES_PER_SECOND = 90;
+    /** Plain-power joystick limit while kP is 0. */
+    public static double RAW_MAX_POWER = 0.3;
+    /** Flip if positive power turns the turret clockwise. */
+    public static boolean REVERSED = false;
+    /** Inches. Pivot from Pedro's chassis origin; lens from the turret pivot. */
+    public static double PIVOT_FORWARD_IN = 0, PIVOT_LEFT_IN = 0, LENS_FORWARD_IN = 0, LENS_RIGHT_IN = 0;
 
     private static final double MAX_FRAME_AGE_SEC = 0.18;
     private static final double MAX_TARGET_AGE_SEC = 0.30;
     private static final double FILTER_SEC = 0.075;
     private static final double MAX_TARGET_STEP_IN = 16;
-    private static final double MAX_POWER = 0.25;
     private static final double LEAD_SEC = 0.08;
+    private static final double MAX_INTEGRAL = 200;
+
+    public static double ticksPerRevolution() {
+        return InSimulator.YES ? SIM_TURRET_TICKS_PER_REV : REAL_TURRET_TICKS_PER_REV;
+    }
 
     private final DcMotorEx motor;
-    private final double ticksPerRad, minAngle, maxAngle, pivotForward, pivotLeft;
-    private final double lensForwardMeters, lensRightMeters;
+    private final double ticksPerRad, minAngle, maxAngle;
     private final Deque<Sample> history = new ArrayDeque<>();
     private final TargetTracker tracker = new TargetTracker();
     private final HiveMotion hiveMotion = new HiveMotion();
 
-    private boolean homed, travelLimited;
+    private boolean homed, travelLimited, lastBlue;
     private int zeroTicks, targetCell = -1;
     private double lastObservation = Double.NEGATIVE_INFINITY;
     private double lastFrame = Double.NaN;
     private double targetX, targetY;
-    private boolean lastBlue;
     private double targetDeg = Double.NaN;
+    private double lastPower;
     private String status = "Set the physical zero";
 
-    public Turret(DcMotorEx motor, DcMotorSimple.Direction direction, double ticksPerRevolution,
-                  double minDeg, double maxDeg, double pivotForward, double pivotLeft,
-                  double lensForward, double lensRight) {
-        if (!finite(ticksPerRevolution, minDeg, maxDeg, pivotForward, pivotLeft, lensForward, lensRight)
-                || ticksPerRevolution < 1 || ticksPerRevolution > 1e6 || minDeg >= 0 || maxDeg <= 0
-                || maxDeg - minDeg > 360) {
-            throw new IllegalArgumentException("Measure turret ticks and both travel limits first");
+    // PID state
+    private double integral;
+    private double lastPidTime = Double.NaN;
+
+    // Joystick state
+    private boolean manualActive;
+    private double manualTarget, lastManualTime;
+
+    // Lowered-cell detection
+    private int loweredCell = -1;
+    private double loweredSince = Double.NaN, lastLowered = Double.NEGATIVE_INFINITY;
+
+    /** Uses the saved Robot Settings (direction, offsets, gains). */
+    public Turret(DcMotorEx motor) {
+        RobotSettings.ensureLoaded();
+        if (!finite(PIVOT_FORWARD_IN, PIVOT_LEFT_IN, LENS_FORWARD_IN, LENS_RIGHT_IN)) {
+            throw new IllegalArgumentException("Measure the turret pivot and lens offsets first");
         }
         this.motor = motor;
-        this.ticksPerRad = ticksPerRevolution / (2 * Math.PI);
-        this.minAngle = Math.toRadians(minDeg);
-        this.maxAngle = Math.toRadians(maxDeg);
-        this.pivotForward = pivotForward;
-        this.pivotLeft = pivotLeft;
-        lensForwardMeters = lensForward * 0.0254;
-        lensRightMeters = lensRight * 0.0254;
+        this.ticksPerRad = ticksPerRevolution() / (2 * Math.PI);
+        this.minAngle = Math.toRadians(MIN_DEGREES);
+        this.maxAngle = Math.toRadians(MAX_DEGREES);
         motor.setPower(0);
-        motor.setDirection(direction);
+        motor.setDirection(REVERSED ? DcMotorSimple.Direction.REVERSE : DcMotorSimple.Direction.FORWARD);
         motor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
-        motor.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
+        motor.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);   // our PID sets the power; the encoder still counts
     }
 
     /** Call only with the turret physically pointed straight forward. Keeps raw encoder counts intact. */
     public void setForwardZero() {
         stop();
         zeroTicks = motor.getCurrentPosition();
-        motor.setTargetPosition(zeroTicks);
-        motor.setMode(DcMotor.RunMode.RUN_TO_POSITION);
         homed = true;
         history.clear();
         clearTarget();
@@ -83,6 +119,77 @@ public final class Turret {
         lastFrame = Double.NaN;
         status = "Zero set";
     }
+
+    public boolean isHomed() { return homed; }
+
+    // =====================================================================
+    // Manual control
+    // =====================================================================
+
+    /**
+     * Joystick control. stick -1..1, positive = counter-clockwise. The target moves at most
+     * MANUAL_DEGREES_PER_SECOND; going past a travel limit wraps the target 360 degrees, so the turret swings the
+     * other way round to the same direction. Releasing the stick holds the last target.
+     */
+    public void manual(double stick) {
+        if (!homed || !Double.isFinite(stick)) {
+            stop();
+            status = homed ? "Manual released" : "Set the physical zero";
+            return;
+        }
+        double now = System.nanoTime() * 1e-9;
+        startManual(now);
+        double dt = Math.max(0, Math.min(0.1, now - lastManualTime));
+        lastManualTime = now;
+        if (Math.abs(stick) > 0.05) {
+            manualTarget += Math.toRadians(MANUAL_DEGREES_PER_SECOND) * Math.max(-1, Math.min(1, stick)) * dt;
+        }
+        manualTarget = wrapPastLimit(manualTarget);
+        driveTo(manualTarget);
+        status = travelLimited ? "Swinging the long way round" : "Manual turret";
+    }
+
+    /** Moves the joystick target by this many degrees (step tests). Same wrap rule as {@link #manual}. */
+    public void nudgeDegrees(double degrees) {
+        if (!homed || !Double.isFinite(degrees)) return;
+        startManual(System.nanoTime() * 1e-9);
+        manualTarget = wrapPastLimit(manualTarget + Math.toRadians(degrees));
+    }
+
+    private void startManual(double now) {
+        if (manualActive) return;
+        manualTarget = getAngleRadians();
+        lastManualTime = now;
+        manualActive = true;
+    }
+
+    /** Goes to the travel angle matching this direction that is closest to where the turret is now. */
+    public void goToDegrees(double degrees) {
+        if (!homed || !Double.isFinite(degrees)) {
+            stop();
+            return;
+        }
+        manualActive = false;
+        driveTo(closestInTravel(Math.toRadians(degrees), getAngleRadians()));
+        status = travelLimited ? "Swinging the long way round" : "Holding angle";
+    }
+
+    /** Plain power with the travel limits enforced (no PID). For checking direction before tuning. */
+    public void runPower(double power) {
+        manualActive = false;
+        resetPid();
+        double p = Double.isFinite(power) ? Math.max(-RAW_MAX_POWER, Math.min(RAW_MAX_POWER, power)) : 0;
+        double angle = getAngleRadians();
+        travelLimited = homed && ((angle >= maxAngle && p > 0) || (angle <= minAngle && p < 0));
+        if (travelLimited) p = 0;
+        applyPower(p);
+        targetDeg = Double.NaN;
+        status = !homed ? "Plain power (not zeroed: no limits!)" : travelLimited ? "At travel limit" : "Plain power";
+    }
+
+    // =====================================================================
+    // Tracking
+    // =====================================================================
 
     /** Call after the Pedro and camera updates even while aim is released, to fill the capture history. */
     public void update(Pose pose, Velocity velocity, LLResult frame, boolean blue, boolean aim) {
@@ -122,13 +229,13 @@ public final class Turret {
             status = aim ? "Waiting for a stable alliance AprilTag" : "Aim released";
             return;
         }
+        manualActive = false;
 
         double heading = pose.heading() + velocity.omega * LEAD_SEC;
-        double x = pose.x() + velocity.vx * LEAD_SEC + pivotForward * Math.cos(heading)
-                - pivotLeft * Math.sin(heading);
-        double y = pose.y() + velocity.vy * LEAD_SEC + pivotForward * Math.sin(heading)
-                + pivotLeft * Math.cos(heading);
-        double middle = (minAngle + maxAngle) * 0.5;
+        double x = pose.x() + velocity.vx * LEAD_SEC + PIVOT_FORWARD_IN * Math.cos(heading)
+                - PIVOT_LEFT_IN * Math.sin(heading);
+        double y = pose.y() + velocity.vy * LEAD_SEC + PIVOT_FORWARD_IN * Math.sin(heading)
+                + PIVOT_LEFT_IN * Math.cos(heading);
         double visionBearing = Math.atan2(targetY - y, targetX - x);
         double bearing = fieldBearing;
         if (!Double.isFinite(bearing)) {
@@ -138,38 +245,9 @@ public final class Turret {
             double trimLimit = Math.toRadians(2);
             bearing += Math.max(-trimLimit, Math.min(trimLimit, residual * 0.35));
         }
-        double requested = middle + wrap(bearing - heading - middle);
-        double target = Math.max(minAngle, Math.min(maxAngle, requested));
-        travelLimited = target != requested;
-        // Hold the nearby end of travel in the blind sector behind the robot.
-        // Crossing the angle wrap there should never command a full turret sweep.
-        if (travelLimited && angle > maxAngle - Math.toRadians(15)) target = maxAngle;
-        if (travelLimited && angle < minAngle + Math.toRadians(15)) target = minAngle;
-        commandAngle(target, MAX_POWER);
-        status = travelLimited ? "At soft limit" : visible && visionTrim
+        driveTo(closestInTravel(bearing - heading, angle));
+        status = travelLimited ? "Swinging the long way round" : visible && visionTrim
                 ? "Limelight + odometry, cell " + targetCell : "Odometry only";
-    }
-
-    /** A small encoder position step gives manual control with the same travel limits. */
-    public void jog(double direction) {
-        if (!homed || !Double.isFinite(direction) || direction == 0) {
-            stop();
-            status = homed ? "Manual released" : "Set the physical zero";
-            return;
-        }
-        double requested = getAngleRadians() + Math.copySign(Math.toRadians(8), direction);
-        double target = Math.max(minAngle, Math.min(maxAngle, requested));
-        travelLimited = target != requested;
-        commandAngle(target, Math.min(MAX_POWER, 0.2));
-        status = travelLimited ? "At soft limit" : "Manual turret";
-    }
-
-    private void commandAngle(double target, double power) {
-        int ticks = (int) Math.max(Math.ceil(minAngle * ticksPerRad),
-                Math.min(Math.floor(maxAngle * ticksPerRad), Math.round(target * ticksPerRad)));
-        motor.setTargetPosition(zeroTicks + ticks);
-        motor.setPower(power);
-        targetDeg = Math.toDegrees(ticks / ticksPerRad);
     }
 
     private void observe(LLResult frame, boolean blue, double now) {
@@ -181,7 +259,7 @@ public final class Turret {
         Sample sample = captureSample(now - age);
         if (sample == null) return;
         lastFrame = stamp;
-        tracker.update(frame, blue, now, lensForwardMeters, lensRightMeters);
+        tracker.update(frame, blue, now, LENS_FORWARD_IN * 0.0254, LENS_RIGHT_IN * 0.0254);
         updateHiveMotion(frame, blue, sample.time);
         if (!tracker.isVisible()) return;
         if (!tracker.isCellUp() || hiveMotion.state(now) != HiveMotion.State.STABLE) {
@@ -189,8 +267,8 @@ public final class Turret {
             return;
         }
 
-        double x = sample.x + pivotForward * Math.cos(sample.heading) - pivotLeft * Math.sin(sample.heading);
-        double y = sample.y + pivotForward * Math.sin(sample.heading) + pivotLeft * Math.cos(sample.heading);
+        double x = sample.x + PIVOT_FORWARD_IN * Math.cos(sample.heading) - PIVOT_LEFT_IN * Math.sin(sample.heading);
+        double y = sample.y + PIVOT_FORWARD_IN * Math.sin(sample.heading) + PIVOT_LEFT_IN * Math.cos(sample.heading);
         double cameraHeading = sample.heading + sample.angle;
         double forward = tracker.getAimForwardInches(), right = tracker.getAimRightInches();
         double seenX = x + forward * Math.cos(cameraHeading) + right * Math.sin(cameraHeading);
@@ -228,12 +306,9 @@ public final class Turret {
         return null;
     }
 
-    private int loweredCell=-1;
-    private double loweredSince=Double.NaN,lastLowered=Double.NEGATIVE_INFINITY;
-
-    public boolean isFreshLoweredCell(int cell){
-        double now=System.nanoTime()*1e-9;
-        return loweredCell==cell&&now-lastLowered<.25&&lastLowered-loweredSince>=.14;
+    public boolean isFreshLoweredCell(int cell) {
+        double now = System.nanoTime() * 1e-9;
+        return loweredCell == cell && now - lastLowered < 0.25 && lastLowered - loweredSince >= 0.14;
     }
 
     private void updateHiveMotion(LLResult frame, boolean blue, double capture) {
@@ -258,20 +333,24 @@ public final class Turret {
                         + p.z * Math.sin(pitch) - p.y * Math.cos(pitch)) / 0.0254;
             }
         }
-        int cell=-1;
-        for(int start=0;start<count;start+=ShotConfig.TAGS_PER_BASKET){
-            int low=0,seen=0;
-            for(int i=start;i<start+ShotConfig.TAGS_PER_BASKET;i++){
-                if(Double.isFinite(heights[i])){
+        int cell = -1;
+        for (int start = 0; start < count; start += ShotConfig.TAGS_PER_BASKET) {
+            int low = 0, seen = 0;
+            for (int i = start; i < start + ShotConfig.TAGS_PER_BASKET; i++) {
+                if (Double.isFinite(heights[i])) {
                     seen++;
-                    if(heights[i]<LimelightMount.BASKET_UP_TAG_HEIGHT_IN-4)low++;
+                    if (heights[i] < LimelightMount.BASKET_UP_TAG_HEIGHT_IN - 4) low++;
                 }
             }
-            if(seen>=2&&low==seen){cell=first+start;break;}
+            if (seen >= 2 && low == seen) {
+                cell = first + start;
+                break;
+            }
         }
-        if(cell>=0){
-            if(cell!=loweredCell||capture-lastLowered>.25)loweredSince=capture;
-            loweredCell=cell;lastLowered=capture;
+        if (cell >= 0) {
+            if (cell != loweredCell || capture - lastLowered > 0.25) loweredSince = capture;
+            loweredCell = cell;
+            lastLowered = capture;
         }
         hiveMotion.accept(capture, tracker.isCellUp() ? tracker.getBasketFirstTag() : -1, ids, heights);
     }
@@ -291,18 +370,93 @@ public final class Turret {
         targetCell = -1;
     }
 
+    // =====================================================================
+    // Travel and PID
+    // =====================================================================
+
+    /** The angle equal to {@code direction} (mod 360) inside the travel that is closest to {@code from}. */
+    private double closestInTravel(double direction, double from) {
+        double best = Double.NaN;
+        for (int k = -3; k <= 3; k++) {
+            double candidate = direction + k * 2 * Math.PI;
+            if (candidate < minAngle || candidate > maxAngle) continue;
+            if (Double.isNaN(best) || Math.abs(candidate - from) < Math.abs(best - from)) best = candidate;
+        }
+        return Double.isNaN(best) ? Math.max(minAngle, Math.min(maxAngle, direction)) : best;
+    }
+
+    /** Past a limit: the same direction one turn back (290 -> -70 style). */
+    private double wrapPastLimit(double angle) {
+        if (angle > maxAngle) angle -= 2 * Math.PI;
+        if (angle < minAngle) angle += 2 * Math.PI;
+        return Math.max(minAngle, Math.min(maxAngle, angle));
+    }
+
+    /** One PID step toward {@code target} (radians, already inside the travel). Call every loop. */
+    private void driveTo(double target) {
+        double angle = getAngleRadians();
+        double now = System.nanoTime() * 1e-9;
+        double dt = now - lastPidTime;
+        if (!Double.isFinite(dt) || dt <= 0 || dt > 0.25) {
+            integral = 0;
+            dt = 0;
+        }
+        lastPidTime = now;
+
+        double errorDeg = Math.toDegrees(target - angle);
+        if (Math.abs(errorDeg) < I_ZONE_DEGREES) {
+            integral = Math.max(-MAX_INTEGRAL, Math.min(MAX_INTEGRAL, integral + errorDeg * dt));
+        } else {
+            integral = 0;
+        }
+        double power = kP * errorDeg + kI * integral - kD * getSpeedDegreesPerSecond();
+        if (Math.abs(errorDeg) > TOLERANCE_DEGREES) {
+            power += Math.copySign(kS, errorDeg);
+        } else if (kI == 0) {
+            power = 0;   // close enough: no buzzing
+        }
+        applyPower(Math.max(-MAX_POWER, Math.min(MAX_POWER, power)));
+        // A target more than half a turn away means the turret is taking the long way round.
+        travelLimited = Math.abs(target - angle) > Math.PI;
+        targetDeg = Math.toDegrees(target);
+    }
+
+    private void resetPid() {
+        integral = 0;
+        lastPidTime = Double.NaN;
+    }
+
+    private void applyPower(double power) {
+        lastPower = power;
+        motor.setPower(power);
+    }
+
+    // =====================================================================
+    // Readouts
+    // =====================================================================
+
     private double getAngleRadians() { return (motor.getCurrentPosition() - zeroTicks) / ticksPerRad; }
+
     public double getAngleDegrees() { return homed ? Math.toDegrees(getAngleRadians()) : Double.NaN; }
+
     public double getTargetDegrees() { return targetDeg; }
+
+    public double getPower() { return lastPower; }
+
+    public double getSpeedDegreesPerSecond() { return Math.toDegrees(motor.getVelocity() / ticksPerRad); }
+
+    /** True while the turret is swinging the long way round, or is stopped at a travel limit. */
     public boolean isTravelLimited() { return travelLimited; }
+
     public String getStatus() { return status; }
 
     public void stop() {
-        motor.setPower(0);
+        applyPower(0);
+        resetPid();
+        manualActive = false;
         travelLimited = false;
         targetDeg = Double.NaN;
     }
-
 
     private static boolean finite(double... values) {
         for (double value : values) if (!Double.isFinite(value)) return false;

@@ -13,6 +13,7 @@ import org.firstinspires.ftc.teamcode.Auton.cycles.SideRoute;
 import org.firstinspires.ftc.teamcode.subsystems.FlowerArm;
 import org.firstinspires.ftc.teamcode.subsystems.Intake;
 import org.firstinspires.ftc.teamcode.subsystems.Limelight;
+import org.firstinspires.ftc.teamcode.subsystems.LimelightMount;
 import org.firstinspires.ftc.teamcode.subsystems.Shooter;
 import org.firstinspires.ftc.teamcode.subsystems.ShotConfig;
 import org.firstinspires.ftc.teamcode.subsystems.ShotCalibration;
@@ -319,12 +320,12 @@ public class BioBuzzAuto extends OpMode {
         if (AutoConfig.DOWN_SPIN_FLYWHEEL_WHILE_WAITING) shooter.updateSpinupOnly();
         else shooter.update();   // flywheel off; it is started when the tip is seen
         if (cameraReady) {
-            boolean raised = seesOurBasket() && tracker.getTagHeightInches() >= AutoConfig.BASKET_UP_TAG_HEIGHT_IN;
+            boolean raised = seesOurBasket() && tracker.getTagHeightInches() >= LimelightMount.BASKET_UP_TAG_HEIGHT_IN;
             if (!raised) raisedSince = -1;
             else if (raisedSince < 0) raisedSince = now;
             note = !tracker.isVisible() ? "basket tags not in view"
                     : String.format(java.util.Locale.US, "tag height %.1f in (UP above %.1f)",
-                            tracker.getTagHeightInches(), AutoConfig.BASKET_UP_TAG_HEIGHT_IN);
+                            tracker.getTagHeightInches(), LimelightMount.BASKET_UP_TAG_HEIGHT_IN);
             if (raisedSince >= 0 && now - raisedSince >= AutoConfig.TIP_CONFIRM_SEC) {
                 beginShooting(now, "Basket is UP: shooting");
                 return;

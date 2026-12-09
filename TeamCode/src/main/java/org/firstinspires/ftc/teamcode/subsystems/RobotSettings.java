@@ -1,7 +1,6 @@
 package org.firstinspires.ftc.teamcode.subsystems;
 
 import org.firstinspires.ftc.teamcode.Auton.AutoConfig;
-import org.firstinspires.ftc.teamcode.Auton.cycles.LimelightMount;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 
 import java.io.File;
@@ -106,6 +105,18 @@ public final class RobotSettings {
                 () -> Shooter.kF, v -> Shooter.kF = v);
         num(g, "kP", 0.0001, 0, 1, "Proportional: fast recovery. Too high = overshoot or humming",
                 () -> Shooter.kP, v -> Shooter.kP = v);
+        num(g, "kI", 0.00001, 0, 0.01, "Usually 0. Tiny amount only if it always settles a little under target",
+                () -> Shooter.kI, v -> Shooter.kI = v);
+        num(g, "kD", 0.00001, 0, 0.01, "Usually 0. Tiny amount only if kP overshoots and you cannot lower kP",
+                () -> Shooter.kD, v -> Shooter.kD = v);
+        bool(g, "Bang-bang", "Full power while far below target (fast spin-up and recovery)",
+                () -> Shooter.BANG_BANG, v -> Shooter.BANG_BANG = v);
+        num(g, "Bang-bang on below", 25, 0, 2000, "Full power starts when this far under target (ticks/sec)",
+                () -> Shooter.BANG_BANG_ON_BELOW, v -> Shooter.BANG_BANG_ON_BELOW = v);
+        num(g, "Bang-bang off below", 25, 0, 2000, "PIDF takes over again within this (ticks/sec). Keep below 'on'",
+                () -> Shooter.BANG_BANG_OFF_BELOW, v -> Shooter.BANG_BANG_OFF_BELOW = v);
+        bool(g, "Voltage comp", "Scale power by 12 V / battery so a low battery shoots the same",
+                () -> Shooter.VOLTAGE_COMPENSATION, v -> Shooter.VOLTAGE_COMPENSATION = v);
 
         g = "Shooter speeds";
         for (int i = 0; i < Shooter.LAUNCHING_POWERS.length; i++) {
@@ -208,6 +219,32 @@ public final class RobotSettings {
                 () -> LimelightMount.RIGHT_METERS / .0254, v -> LimelightMount.RIGHT_METERS = v * .0254);
         num(g, "Height in", 0.25, 0, 40, "Floor to lens centre (inches)",
                 () -> LimelightMount.HEIGHT_METERS / .0254, v -> LimelightMount.HEIGHT_METERS = v * .0254);
+
+        g = "Turret";
+        num(g, "kP", 0.001, 0, 1, "Power per degree of error. Tune FIRST (Turret Test + Tune OpMode)",
+                () -> Turret.kP, v -> Turret.kP = v);
+        num(g, "kD", 0.0001, 0, 1, "Damping per degree/sec. Add after kP if it overshoots",
+                () -> Turret.kD, v -> Turret.kD = v);
+        num(g, "kS", 0.01, 0, 0.5, "Least power that moves the turret. Raise if it stops short",
+                () -> Turret.kS, v -> Turret.kS = v);
+        num(g, "kI", 0.0001, 0, 1, "Usually 0. Small amount only if it always stops a little short",
+                () -> Turret.kI, v -> Turret.kI = v);
+        num(g, "Max power", 0.05, 0.05, 1, "Most power the PID uses",
+                () -> Turret.MAX_POWER, v -> Turret.MAX_POWER = v);
+        num(g, "Tolerance deg", 0.1, 0, 10, "Stops pushing inside this error",
+                () -> Turret.TOLERANCE_DEGREES, v -> Turret.TOLERANCE_DEGREES = v);
+        num(g, "Stick deg per s", 5, 5, 360, "Joystick speed at full stick",
+                () -> Turret.MANUAL_DEGREES_PER_SECOND, v -> Turret.MANUAL_DEGREES_PER_SECOND = v);
+        bool(g, "Reversed", "Flip if positive power turns the turret clockwise",
+                () -> Turret.REVERSED, v -> Turret.REVERSED = v);
+        num(g, "Pivot forward in", 0.25, -30, 30, "Robot centre forward to the turret pivot",
+                () -> Turret.PIVOT_FORWARD_IN, v -> Turret.PIVOT_FORWARD_IN = v);
+        num(g, "Pivot left in", 0.25, -30, 30, "Robot centre left to the turret pivot",
+                () -> Turret.PIVOT_LEFT_IN, v -> Turret.PIVOT_LEFT_IN = v);
+        num(g, "Lens forward in", 0.25, -30, 30, "Turret pivot forward to the Limelight lens",
+                () -> Turret.LENS_FORWARD_IN, v -> Turret.LENS_FORWARD_IN = v);
+        num(g, "Lens right in", 0.25, -30, 30, "Turret pivot right to the Limelight lens",
+                () -> Turret.LENS_RIGHT_IN, v -> Turret.LENS_RIGHT_IN = v);
 
         g = "Aim";
         num(g, "Aim kP", 0.001, 0, 1, "Tune FIRST with kD = 0: raise until it overshoots, then back off",
@@ -368,7 +405,7 @@ public final class RobotSettings {
         num(g, "Max wait s", 0.5, 0, 30, "Stop waiting for the tip at this time",
                 () -> AutoConfig.DOWN_MAX_WAIT_SEC, v -> AutoConfig.DOWN_MAX_WAIT_SEC = v);
         num(g, "Basket up tag in", 0.5, 0, 100, "Tags higher than this = basket is UP",
-                () -> AutoConfig.BASKET_UP_TAG_HEIGHT_IN, v -> AutoConfig.BASKET_UP_TAG_HEIGHT_IN = v);
+                () -> LimelightMount.BASKET_UP_TAG_HEIGHT_IN, v -> LimelightMount.BASKET_UP_TAG_HEIGHT_IN = v);
         num(g, "Tip confirm s", 0.05, 0, 3, "Basket must look UP this long",
                 () -> AutoConfig.TIP_CONFIRM_SEC, v -> AutoConfig.TIP_CONFIRM_SEC = v);
         num(g, "No camera shoot at s", 0.5, -1, 30, "Shoot at this time without a camera (-1 = never)",

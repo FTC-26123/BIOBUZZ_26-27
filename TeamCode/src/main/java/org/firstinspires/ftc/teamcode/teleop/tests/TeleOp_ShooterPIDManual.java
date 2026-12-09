@@ -16,13 +16,15 @@ import java.util.Locale;
 
 /**
  * Flywheel tuner, following "PID Control Full Course: Build & Tuning for Robotic Flywheels" (B. Pratt):
- * tune kS, then kV, then kP. Gains start at 0. Nothing is kept until gamepad 2 START (save).
+ * tune kS, then kV, then kP (kI and kD only if needed), then the bang-bang window. Voltage compensation can be
+ * switched off to compare. Gains start at 0. Nothing is kept until gamepad 2 START (save).
  *
  * <p>Gamepad 1 = same as TeleOp_BaseCode (drive, hold LT = aim).
  * <p>Gamepad 2:
  * <ul>
- *   <li>Dpad Left / Right = step: kS, kV, kP (the flywheel is driven the way that step needs)</li>
- *   <li>Dpad Up / Down = this step's gain + / -.  A = steps x10, B = steps /10</li>
+ *   <li>Dpad Left / Right = step: kS, kV, kP, kI, kD, Bang-bang, Bang-bang on below, Bang-bang off below,
+ *       Voltage comp (the flywheel is driven the way that step needs)</li>
+ *   <li>Dpad Up / Down = this step's value + / - (on/off for switches).  A = steps x10, B = steps /10</li>
  *   <li>Y = flywheel start / stop.  X = switch target HIGH / LOW (like a ball going through).  RB = next preset</li>
  *   <li>Left stick button (kV step) = kV helper: kV x target / actual, using the last 1 s of speed</li>
  *   <li>Right stick button = all gains to 0.  START = SAVE kS, kV, kP</li>
@@ -30,7 +32,7 @@ import java.util.Locale;
  * </ul>
  * Unsaved changes are thrown away when this OpMode stops.
  */
-@TeleOp(name = "Shooter Tuner (kS, kV, kP)", group = "Tuning")
+@TeleOp(name = "Shooter Tuner (ADVANCED, manual)", group = "Tuning")
 public class TeleOp_ShooterPIDManual extends OpMode {
 
     private final Shooter shooter = new Shooter();
@@ -41,7 +43,11 @@ public class TeleOp_ShooterPIDManual extends OpMode {
     private final AutoShot autoShot = new AutoShot();
     private final ElapsedTime runtime = new ElapsedTime();
 
-    private static final double[] BASE_STEP = {0.01, 0.00001, 0.0001};
+    /** Robot Settings > Shooter PIDF labels, in tuning order. */
+    private static final String GROUP = "Shooter PIDF";
+    private static final String[] STEPS = {
+            "kS", "kV", "kP", "kI", "kD", "Bang-bang", "Bang-bang on below", "Bang-bang off below", "Voltage comp"
+    };
     /** LOW target = HIGH x this (1500 -> about 800, as in the video). */
     private static final double LOW_FRACTION = 0.55;
     private static final double REACHED = 25;   // ticks/sec counted as "at target"
@@ -69,11 +75,7 @@ public class TeleOp_ShooterPIDManual extends OpMode {
         intake.init(hardwareMap);
         shooter.init(hardwareMap, intake);
         driveTrain.enablePositionHold(hardwareMap);
-        Shooter.kS = 0;
-        Shooter.kF = 0;
-        Shooter.kP = 0;
-
-
+        zeroGains();
         applyStep();
     }
 
@@ -105,16 +107,14 @@ public class TeleOp_ShooterPIDManual extends OpMode {
         else if (gamepad2.back) intake.out();
         else if (gamepad2.left_bumper) intake.stop();
 
-        if (gamepad2.dpadRightWasPressed()) { step = Math.min(2, step + 1); applyStep(); }
+        if (gamepad2.dpadRightWasPressed()) { step = Math.min(STEPS.length - 1, step + 1); applyStep(); }
         if (gamepad2.dpadLeftWasPressed()) { step = Math.max(0, step - 1); applyStep(); }
         if (gamepad2.aWasPressed()) stepMult = Math.min(1000, stepMult * 10);
         if (gamepad2.bWasPressed()) stepMult = Math.max(0.001, stepMult / 10);
         if (gamepad2.dpadUpWasPressed()) changeGain(+1);
         if (gamepad2.dpadDownWasPressed()) changeGain(-1);
         if (gamepad2.rightStickButtonWasPressed()) {
-            Shooter.kS = 0;
-            Shooter.kF = 0;
-            Shooter.kP = 0;
+            zeroGains();
             helperMessage = "All gains 0";
         }
         if (gamepad2.yWasPressed()) {
@@ -124,14 +124,12 @@ public class TeleOp_ShooterPIDManual extends OpMode {
         if (gamepad2.xWasPressed()) low = !low;
         if (gamepad2.rightBumperWasPressed()) shooter.switchSpeed();
         if (running) {
-            if (step == 2 && gamepad2.right_trigger > 0.5) shooter.start(); else shooter.spinUp();
+            if (step >= 2 && gamepad2.right_trigger > 0.5) shooter.start(); else shooter.spinUp();
         }
         if (gamepad2.leftStickButtonWasPressed() && step == 1) kvHelper();
         if (gamepad2.startWasPressed()) {
             saveMessage = RobotSettings.save()
-                    ? String.format(Locale.US, "SAVED kS %s kV %s kP %s", RobotSettings.trim(Shooter.kS),
-                    RobotSettings.trim(Shooter.kF), RobotSettings.trim(Shooter.kP))
-                    : RobotSettings.problem();
+                    ? "SAVED " + gainsText() : RobotSettings.problem();
         }
 
         // LOW / HIGH: trim the current preset down and back (the preset itself is not changed).
@@ -145,10 +143,12 @@ public class TeleOp_ShooterPIDManual extends OpMode {
 
         // ---------------- Telemetry (short) ----------------
         telemetry.addLine(instruction());
-        telemetry.addLine(String.format(Locale.US, "%skS %s   %skV %s   %skP %s   step %s",
-                step == 0 ? ">" : " ", RobotSettings.trim(Shooter.kS), step == 1 ? ">" : " ",
-                RobotSettings.trim(Shooter.kF), step == 2 ? ">" : " ", RobotSettings.trim(Shooter.kP),
-                RobotSettings.trim(stepSize())));
+        for (int i = 0; i < STEPS.length; i++) {
+            RobotSettings.Setting s = setting(i);
+            if (s != null) telemetry.addData((i == step ? ">> " : "   ") + s.label, s.text());
+        }
+        telemetry.addLine("Change step: " + RobotSettings.trim(stepSize()) + "   Battery "
+                + String.format(Locale.US, "%.2f V", shooter.getBatteryVoltage()));
         double target = shooter.getTargetLaunchPower(), speed = shooter.getLastSpeed();
         telemetry.addLine(String.format(Locale.US, "%s  target %.0f %s  speed %.0f  err %+.0f  power %.3f",
                 running ? "RUNNING" : "stopped (Y)", target, low ? "LOW" : "HIGH", speed, target - speed,
@@ -175,14 +175,34 @@ public class TeleOp_ShooterPIDManual extends OpMode {
         helperMessage = "";
     }
 
-    private double stepSize() { return BASE_STEP[step] * stepMult; }
+    private RobotSettings.Setting setting(int index) { return RobotSettings.find(GROUP, STEPS[index]); }
+
+    private double stepSize() {
+        RobotSettings.Setting s = setting(step);
+        return s == null ? 0 : s.kind == RobotSettings.Kind.BOOL ? 1 : s.step * stepMult;
+    }
 
     private void changeGain(int dir) {
-        double d = dir * stepSize();
-        if (step == 0) Shooter.kS = Math.max(0, Shooter.kS + d);
-        else if (step == 1) Shooter.kF = Math.max(0, Shooter.kF + d);
-        else Shooter.kP = Math.max(0, Shooter.kP + d);
+        RobotSettings.Setting s = setting(step);
+        if (s == null) return;
+        if (s.kind == RobotSettings.Kind.BOOL) s.set(dir > 0 ? 1 : 0);
+        else s.set(s.get() + dir * stepSize());
+    }
 
+    private static void zeroGains() {
+        Shooter.kS = 0;
+        Shooter.kF = 0;
+        Shooter.kP = 0;
+        Shooter.kI = 0;
+        Shooter.kD = 0;
+    }
+
+    private static String gainsText() {
+        return String.format(Locale.US, "kS %s kV %s kP %s kI %s kD %s | bang-bang %s (%s/%s) | volt comp %s",
+                RobotSettings.trim(Shooter.kS), RobotSettings.trim(Shooter.kF), RobotSettings.trim(Shooter.kP),
+                RobotSettings.trim(Shooter.kI), RobotSettings.trim(Shooter.kD), Shooter.BANG_BANG ? "ON" : "OFF",
+                RobotSettings.trim(Shooter.BANG_BANG_ON_BELOW), RobotSettings.trim(Shooter.BANG_BANG_OFF_BELOW),
+                Shooter.VOLTAGE_COMPENSATION ? "ON" : "OFF");
     }
 
     private String instruction() {
@@ -191,8 +211,16 @@ public class TeleOp_ShooterPIDManual extends OpMode {
                     + "Stop/start (Y) 3 times; use the average.";
             case 1: return "STEP 2 kV: Y = run. Raise kV until speed is just UNDER target (LS = helper). "
                     + "X: LOW should be close too.";
-            default: return "STEP 3 kP: Y = run, X toggles LOW/HIGH. Raise kP until it gets back fast; "
+            case 2: return "STEP 3 kP: Y = run, X toggles LOW/HIGH. Raise kP until it gets back fast; "
                     + "lower if it overshoots or hums. RT = real ball.";
+            case 3: return "STEP 4 kI (usually 0): only if it always settles a little UNDER target. Tiny steps.";
+            case 4: return "STEP 5 kD (usually 0): only if kP overshoots and lowering kP makes it too slow.";
+            case 5: return "STEP 6 Bang-bang: Up = ON, Down = OFF. ON = full power while far below target.";
+            case 6: return "STEP 7 Bang-bang on below: full power starts this far under target. "
+                    + "Fire balls (RT): lower it if recovery is slow.";
+            case 7: return "STEP 8 Bang-bang off below: PIDF takes over within this. "
+                    + "Raise it if the wheel overshoots after full power.";
+            default: return "STEP 9 Voltage comp: Up = ON, Down = OFF. Leave ON for matches.";
         }
     }
 
