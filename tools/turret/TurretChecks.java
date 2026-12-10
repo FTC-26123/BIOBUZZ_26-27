@@ -19,30 +19,6 @@ public final class TurretChecks {
         if (!ok) throw new AssertionError(what);
     }
 
-    /** Simulated turret: degrees, power -1..1, top speed 400 deg/s, friction 0.06, a hard stop at +/- hardStop. */
-    static final class Sim {
-        double angle, speed, top = 400, tau = 0.08, friction = 0.06, hardStop = 1e9;
-        double sign = 1;          // -1 = motor wired backwards
-        boolean encoderDead;
-        double readAngle() { return encoderDead ? 0 : angle; }
-        double readSpeed() { return encoderDead ? 0 : speed; }
-
-        void step(double power, double dt) {
-            double p = power * sign;
-            double effective;
-            if (Math.abs(speed) < 1) effective = Math.abs(p) > friction ? p - Math.copySign(friction, p) : 0;
-            else effective = p - Math.copySign(friction, speed);
-            double timeConstant = power == 0 ? tau / 2 : tau;   // braking stops a little faster
-            speed += (top * effective - speed) * dt / timeConstant;
-            if (power == 0 && Math.abs(speed) < 1) speed = 0;
-            angle += speed * dt;
-            if (Math.abs(angle) > hardStop) {
-                angle = Math.copySign(hardStop, angle);
-                speed = 0;
-            }
-        }
-    }
-
     private static TurretPid.Gains gains(double kP, double kD, double kS, double kV) {
         TurretPid.Gains g = new TurretPid.Gains();
         g.kP = kP;
@@ -99,7 +75,7 @@ public final class TurretChecks {
             TurretPid.Gains g = gains(0.005 + r.nextDouble() * 0.08, r.nextDouble() * 0.003, r.nextDouble() * 0.12,
                     r.nextDouble() * 0.004);
             double maxPower = 0.3 + r.nextDouble() * 0.7;
-            Sim sim = new Sim();
+            TurretSim sim = new TurretSim();
             double target = Double.NaN, maxSeen = 0, minSeen = 0;
             for (int move = 0; move < 40; move++) {
                 double direction = -720 + r.nextDouble() * 1440;
@@ -124,7 +100,7 @@ public final class TurretChecks {
     private static void feedforwardHelpsTracking() {
         double[] error = new double[2];
         for (int withKv = 0; withKv < 2; withKv++) {
-            Sim sim = new Sim();
+            TurretSim sim = new TurretSim();
             TurretPid pid = new TurretPid();
             TurretPid.Gains g = gains(0.02, 0.0008, 0.06, withKv == 1 ? 1.0 / 400 : 0);
             double sum = 0;
@@ -148,7 +124,7 @@ public final class TurretChecks {
 
     private static void safetyFaults() {
         // Motor wired backwards: PID drives it the wrong way -> fault quickly, before reaching a 270 limit from 0.
-        Sim sim = new Sim();
+        TurretSim sim = new TurretSim();
         sim.sign = -1;
         TurretPid pid = new TurretPid();
         TurretSafety safety = new TurretSafety();
@@ -168,7 +144,7 @@ public final class TurretChecks {
         check(Math.abs(sim.angle) < 200, "caught well before a limit");
 
         // Dead encoder: angle reads 0 forever while the turret really turns -> fault.
-        sim = new Sim();
+        sim = new TurretSim();
         sim.encoderDead = true;
         safety = new TurretSafety();
         pid = new TurretPid();
@@ -188,10 +164,10 @@ public final class TurretChecks {
     private static void noFalseFaults() {
         for (int trial = 0; trial < 200; trial++) {
             Random r = new Random(1000 + trial);
-            Sim sim = new Sim();
-            sim.friction = 0.03 + r.nextDouble() * 0.1;
+            TurretSim sim = new TurretSim();
+            sim.kineticFriction = sim.staticFriction = 0.03 + r.nextDouble() * 0.1;
             TurretPid pid = new TurretPid();
-            TurretPid.Gains g = gains(0.01 + r.nextDouble() * 0.04, r.nextDouble() * 0.002, sim.friction, 0);
+            TurretPid.Gains g = gains(0.01 + r.nextDouble() * 0.04, r.nextDouble() * 0.002, sim.kineticFriction, 0);
             TurretSafety safety = new TurretSafety();
             double last = 0, target = 0, maxPower = 0.4, error = 0;
             for (int i = 0; i < 1500; i++) {
@@ -212,7 +188,7 @@ public final class TurretChecks {
         // Physical switches at -277 and +283 deg; the INIT zero estimate is 12 deg off.
         double cwAt = -277, ccwAt = 283, initError = 12;
         // Calibration: starts with the INIT zero (true forward), measures both switches.
-        Sim sim = new Sim();
+        TurretSim sim = new TurretSim();
         sim.hardStop = 300;
         TurretSwitchLogic logic = new TurretSwitchLogic();
         logic.startCalibration(0);
@@ -232,7 +208,7 @@ public final class TurretChecks {
                 logic.cwSwitchDeg, logic.ccwSwitchDeg, cwAt, ccwAt, logic.leftLimitDeg, logic.rightLimitDeg);
 
         // Homing with a 12 deg wrong INIT zero: the zero it reports makes the angle right.
-        sim = new Sim();
+        sim = new TurretSim();
         sim.hardStop = 300;
         sim.angle = 30;
         double offset = initError;   // reading = true - offset
@@ -253,7 +229,7 @@ public final class TurretChecks {
         check(Math.abs(sim.angle - ccwAt) < 6, "homing stops at the switch");
 
         // Broken switch: never clicks. Homing must stop by itself before the hard stop hurts anything.
-        sim = new Sim();
+        sim = new TurretSim();
         sim.hardStop = 300;
         logic = new TurretSwitchLogic();
         logic.startHoming(true, 0);
@@ -270,11 +246,11 @@ public final class TurretChecks {
     }
 
     private static void autoTune() {
-        Sim sim = new Sim();
+        TurretSim sim = new TurretSim();
         TurretAutoTune tune = new TurretAutoTune();
         check(tune.start(0, -270, 270, 0), "auto-tune starts");
         double t = 0;
-        for (int i = 0; i < 6000 && tune.running(); i++) {
+        for (int i = 0; i < 12000 && tune.running(); i++) {
             t = i * 0.02;
             double p = tune.update(sim.angle, sim.speed, t);
             p = TurretMath.guardPower(p, sim.angle, sim.speed, -270, 270, 20, 1);
@@ -283,11 +259,12 @@ public final class TurretChecks {
         check(tune.phase() == TurretAutoTune.Phase.DONE, "auto-tune finishes: " + tune.message());
         System.out.printf("  auto-tune in %.1f s: kS %.3f (true 0.06), kV %.5f (true %.5f), kP %.3f, kD %.4f%n",
                 t, tune.kS, tune.kV, 1 / 400.0, tune.kP, tune.kD);
-        check(Math.abs(tune.kS - 0.06) < 0.03, "kS close to the real friction");
-        check(Math.abs(tune.kV - 1 / 400.0) / (1 / 400.0) < 0.3, "kV within 30% of the real value");
+        check(Math.abs(tune.kS - 0.06) < 0.015, "kS close to the real friction");
+        check(Math.abs(tune.kV - 1 / 400.0) / (1 / 400.0) < 0.1, "kV within 10% of the real value");
         // Use the tuned gains for a 90 deg move.
         TurretPid pid = new TurretPid();
         TurretPid.Gains g = gains(tune.kP, tune.kD, tune.kS, tune.kV);
+        g.kStatic = tune.kStatic;
         sim.speed = 0;
         double start = sim.angle, target = start + 90, overshoot = 0, settled = Double.NaN;
         for (int i = 0; i < 200; i++) {

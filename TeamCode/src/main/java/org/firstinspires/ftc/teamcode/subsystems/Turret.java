@@ -61,6 +61,8 @@ public final class Turret {
 
     // ---------------------- Control (Robot Settings > Turret) ----------------------
     public static double kP = 0, kI = 0, kD = 0, kS = 0;
+    /** Breakaway friction: power needed to START turning from stopped (0 = same as kS). Found by the auto-tune. */
+    public static double kS_START = 0;
     /** Power per degree/second the aim moves (keeps up while the robot turns). Found by the auto-tune. */
     public static double kV = 0;
     public static double MAX_POWER = 0.4;
@@ -293,6 +295,7 @@ public final class Turret {
             }
             if (autoTune.phase() == TurretAutoTune.Phase.DONE) {
                 kS = autoTune.kS;
+                kS_START = autoTune.kStatic;
                 kV = autoTune.kV;
                 kP = autoTune.kP;
                 kD = autoTune.kD;
@@ -355,7 +358,7 @@ public final class Turret {
     // Auto-tune
     // =====================================================================
 
-    /** Turret Test + Tune: find kS, kV, kP, kD by itself (needs 60 deg of room each side). */
+    /** Turret Test + Tune: find kS start, kS, kV, kP, kD by itself (needs 100 deg of room each side). */
     public boolean startAutoTune() {
         if (!homed || isFaulted()) return false;
         manualActive = false;
@@ -370,6 +373,16 @@ public final class Turret {
     public String autoTuneText() {
         TurretAutoTune t = autoTune != null ? autoTune : finishedTune;
         return t == null ? "" : t.message();
+    }
+
+    /** What each tried gain set did (last few lines), for when the auto-tune fails or warns. */
+    public String autoTuneLog() {
+        TurretAutoTune t = autoTune != null ? autoTune : finishedTune;
+        if (t == null) return "";
+        String[] lines = t.trialLog().split("\n");
+        StringBuilder last = new StringBuilder();
+        for (int i = Math.max(0, lines.length - 4); i < lines.length; i++) last.append(lines[i]).append('\n');
+        return last.toString().trim();
     }
 
     /** True once, right after an auto-tune finished well (the caller saves Robot Settings). */
@@ -622,6 +635,7 @@ public final class Turret {
         gains.kI = kI;
         gains.kD = kD;
         gains.kS = kS;
+        gains.kStatic = kS_START;
         gains.kV = kV;
         gains.toleranceDeg = TOLERANCE_DEGREES;
         gains.iZoneDeg = I_ZONE_DEGREES;

@@ -86,13 +86,32 @@ round it sticks with it, so a target directly behind cannot make it swap back an
 
 ### 2d. Tune the turret (automatic)
 
-1. Turn the turret near the middle of its travel: it needs 60 degrees of room each side.
-2. MOVE screen: **hold START for 1 s**. Hands clear. It takes about 20 seconds and does everything itself:
-   - **kS**: power ramps up slowly each way until it starts turning (friction).
-   - **kV**: short runs at two powers (how much power per degree/second, used to keep up while the robot turns).
-   - **kP**: 40 degree steps out and back with growing kP; keeps the fastest that settles without overshooting.
-   - **kD**: tries a stronger kP with damping; keeps it only if it settles faster.
-3. It saves by itself and shows the numbers. Any stick stops it.
+1. Turn the turret near the middle of its travel: it needs 100 degrees of room each side.
+2. MOVE screen: **hold START for 1 s**. Hands clear. It takes about a minute and does everything itself:
+   - **kS start** (breakaway): power ramps up slowly each way until the turret has really moved 1 degree.
+   - **kS and kV**: 10 runs at 5 powers, both directions, each until the speed is steady, then a straight-line
+     fit. kS = friction while turning, kV = power per degree/second (keeps up while the robot turns).
+   - **kP**: big (40 deg) and small (8 deg) steps with growing kP and some damping, then two in-between values
+     around the best. Keeps the fastest that settles within 1 degree without overshooting.
+   - **kD**: stronger kP with several amounts of damping; kept only if it settles faster.
+   - **Final check**: the chosen gains do the steps again; if they fail it backs off 25% and checks again.
+3. It saves by itself and shows the numbers. Any stick stops it. It waits for the turret to be completely still
+   before each measurement.
+   - A very sticky turret still gets its best gains, with a NOTE that it cannot always stop within 1 degree:
+     look for binding.
+   - FAILED means a hardware problem (does not move, or friction too uneven); the last few tries are listed.
+
+How accurate it is (laptop benchmark: 60 random simulated turrets with encoder steps, speed noise, uneven loop
+times and cable pull; `check-turret.ps1 -Benchmark`):
+
+| | typical | worst |
+| --- | --- | --- |
+| kS (friction while turning) error | 7% | 34% |
+| kV error | 4% | 19% |
+| 90 degree move, time to within 1 degree | 0.51 s | 0.80 s |
+| 10 degree move, time to within 1 degree | 0.19 s | 0.44 s |
+| overshoot | 0.3 deg | 1.9 deg |
+| finished | 60 of 60 | |
 4. Check with **Y / X** (jump +90 / -90 degrees). To adjust by hand: TUNE screen (press A), then:
    - **kP** up = faster, but more overshoot.
    - **kD** up = less overshoot.

@@ -22,7 +22,7 @@ import org.firstinspires.ftc.teamcode.subsystems.Turret;
  *   Hold LB 1 s              save the LEFT limit here   (it is stored 5 deg inside, for safety)
  *   Hold RB 1 s              save the RIGHT limit here  (same)
  *   Hold B 1 s               set zero here (turret pointing straight forward); also clears a FAULT
- *   Hold START 1 s           AUTO-TUNE: finds kS, kV, kP, kD by itself (~20 s, needs 60 deg room each side)
+ *   Hold START 1 s           AUTO-TUNE: finds every turret gain by itself (~1 min, needs 100 deg room each side)
  *   LT                       tracking ON/OFF: the turret follows our cell; drive with the left stick and
  *                            turn the robot with the right stick to see it hold on
  *   Hold BACK 1 s            LIMIT SWITCHES (only when "Use limit switches" is on): measure where both
@@ -42,7 +42,7 @@ import org.firstinspires.ftc.teamcode.subsystems.Turret;
 @TeleOp(name = "Turret Test + Tune", group = "Setup")
 public final class TeleOp_TurretTestTune extends OpMode {
     private static final String[] TUNABLE = {
-            "kP", "kD", "kS", "kV", "kI", "Max power", "Tolerance deg", "Stick deg per s", "Turret reversed",
+            "kP", "kD", "kS", "kS start", "kV", "kI", "Max power", "Tolerance deg", "Stick deg per s", "Turret reversed",
             "Left limit deg", "Right limit deg", "Slow zone deg", "Use limit switches", "Home at start",
             "Switch pressed = LOW", "Motor ticks per rev", "Motor gear teeth", "Turret gear teeth"
     };
@@ -241,6 +241,9 @@ public final class TeleOp_TurretTestTune extends OpMode {
         telemetry.addData("Speed / power", "%.0f deg/s / %.2f", turret.getSpeedDegreesPerSecond(), turret.getPower());
         telemetry.addData("Limit switches", turret.switchText());
         if (!turret.autoTuneText().isEmpty()) telemetry.addData("Auto-tune", turret.autoTuneText());
+        if (turret.autoTuneText().startsWith("FAILED") && !turret.autoTuneLog().isEmpty()) {
+            telemetry.addLine(turret.autoTuneLog());
+        }
         if (turret.isFaulted()) telemetry.addLine("!! " + turret.getStatus() + " -> fix it, then hold B !!");
         if (turret.usesRememberedZero()) {
             telemetry.addLine("Zero kept from the last OpMode. Hold B with the turret forward to re-zero.");

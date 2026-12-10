@@ -242,8 +242,10 @@ public final class RobotSettings {
                 () -> Turret.kV, v -> Turret.kV = v);
         num(g, "kD", 0.0001, 0, 1, "Damping per degree/sec. Add after kP if it overshoots",
                 () -> Turret.kD, v -> Turret.kD = v);
-        num(g, "kS", 0.01, 0, 0.5, "Least power that moves the turret. Raise if it stops short",
+        num(g, "kS", 0.01, 0, 0.5, "Friction while turning (auto-tune). Raise if it stops short",
                 () -> Turret.kS, v -> Turret.kS = v);
+        num(g, "kS start", 0.01, 0, 0.6, "Power to START turning from stopped (auto-tune). 0 = same as kS",
+                () -> Turret.kS_START, v -> Turret.kS_START = v);
         num(g, "kI", 0.0001, 0, 1, "Usually 0. Small amount only if it always stops a little short",
                 () -> Turret.kI, v -> Turret.kI = v);
         num(g, "Max power", 0.05, 0.05, 1, "Most power the PID uses",
