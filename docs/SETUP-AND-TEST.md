@@ -13,6 +13,7 @@ Do the sections in order the first time. After that, use the pre-match checklist
 | Limelight Check | Setup | Prove the camera reads our tags, centre and distance correctly |
 | Shooter Tune (EASY + fine tune) | Setup | Robot tunes the flywheel by itself, then you fine tune |
 | Robot Settings | Setup | Short list of the settings you change most; "all settings" behind Y |
+| Motor / Servo Tester | Setup | Run each motor and the windmill servo on its own; B flips and saves its direction (turret: use Turret Test + Tune) |
 
 Autonomous: BIOBuzz Auto, and the Turret Two Tip autos (Red, Blue, Menu).
 
@@ -30,8 +31,10 @@ Optional turret limit switches: `turretCW` (clockwise end) and `turretCCW` (coun
 
 ## 1. Motor directions (Robot Settings)
 
-Robot on blocks. Open **Robot Settings**. The bottom of the short list is MOTOR DIRECTIONS. If any motor runs
-backwards in later steps, flip it here (d-pad right/left). It saves at once.
+Robot on blocks. Open **Motor / Servo Tester**: d-pad up/down picks a motor or the windmill servo, A runs it,
+B flips its direction (saved at once, used everywhere). Check each one turns the right way.
+The same switches are at the bottom of **Robot Settings** (MOTOR DIRECTIONS). The turret's direction is checked in
+Turret Test + Tune (2b).
 
 ## 2. Turret (Turret Test + Tune)
 
