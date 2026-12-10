@@ -391,7 +391,7 @@ a target. Film in slow motion if you can.
 
 **Tune: intaking**
 - [ ] **4.9** Hold G2 LT and drive over four balls. Each ball climbs the transfer and stays below the windmill.
-      Intake > `Transfer intake pwr` starts at 0.35: lower by 0.05 until no ball is pushed past the windmill,
+      Intake > `Transfer intake power` starts at 0.9: lower by 0.05 if a ball is pushed past the windmill,
       then raise by 0.05 until every ball climbs. Use the middle.
 - [ ] **4.10** Run `TeleOp_TestBaseCodeSpeeds`, feed, and read the transfer's peak current while it pushes a ball.
       Set Intake > `Transfer amp limit` to about 1.5 times that peak.

@@ -147,7 +147,7 @@ public final class RobotSettings {
 
         // ---------------- Intake ----------------
         g = "Intake";
-        num(g, "Transfer intake pwr", 0.05, 0, 1, "Transfer power while intaking (runs with the intake). 0 = off",
+        num(g, "Transfer intake power", 0.05, 0, 1, "Transfer power while intaking (runs with the intake). 0 = off",
                 () -> Intake.TRANSFER_INTAKE_POWER, v -> Intake.TRANSFER_INTAKE_POWER = v);
         num(g, "Windmill intake reverse", 0.05, 0, 1, "Windmill BACKWARDS power while intaking (holds balls back)",
                 () -> Intake.WINDMILL_INTAKE_REVERSE_POWER, v -> Intake.WINDMILL_INTAKE_REVERSE_POWER = v);
