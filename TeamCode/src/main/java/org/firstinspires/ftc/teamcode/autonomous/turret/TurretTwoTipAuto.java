@@ -571,6 +571,7 @@ public abstract class TurretTwoTipAuto extends OpMode {
             shooter.setFeedPermit(false);
             shooter.holdFire();
             intake.stop();
+            if (turret != null) turret.stop();   // not updated during the detour: do not leave it powered
             result = "Drive stalled; trying a clearance-checked detour";
             nextDetourWaypoint();
             return true;
@@ -636,6 +637,7 @@ public abstract class TurretTwoTipAuto extends OpMode {
     }
 
     private void stopAfterBlockedDrive() {
+        if (turret != null) turret.stop();
         boolean parking = state == State.FALLBACK || state == State.DETOUR && resumeDriveState == State.FALLBACK;
         if (parking) finish("Parking path blocked");
         else park("No safe drive detour");
@@ -911,10 +913,10 @@ public abstract class TurretTwoTipAuto extends OpMode {
 
     @Override
     public void loop() {
+        if (bulkFrame != null) bulkFrame.beginFrame();   // fresh hub data before anything reads it
         if (turret != null)
-            turret.tick();   // limit switches: homing, re-zero, never push into a switch
+            turret.tick();   // limit switches: homing, re-zero, never push into a switch; stale-power watchdog
         if (state == State.DONE) return;
-        if (bulkFrame != null) bulkFrame.beginFrame();
         flowerArm.update();
         if (flowerArm.isFaulted()) {
             finish("Flower arm fault: " + flowerArm.getStatus());

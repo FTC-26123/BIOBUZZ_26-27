@@ -261,7 +261,10 @@ public class Intake {
      */
     public void stopWindmill() {
         setWindmill(rollerIn ? WindmillState.INTAKE : WindmillState.OFF);
-        if (transferState == TransferState.FEED) transferGentle();
+        if (transferState == TransferState.FEED) {
+            if (rollerIn) transferGentle();
+            else stopTransfer();   // intake is off: nothing should keep running
+        }
     }
 
     public void startTransfer() {
@@ -367,8 +370,15 @@ public class Intake {
     // =====================================================================
 
     private void transferInward() {
-        if (windmillState == WindmillState.FEED) transferAtVelocity(transferFeedVelocity, TransferState.FEED);
-        else transferGentle();
+        if (windmillState == WindmillState.FEED) {
+            transferAtVelocity(transferFeedVelocity, TransferState.FEED);
+        } else if (windmillState == WindmillState.HOLD) {
+            // Gate closed between shots: never push the next ball at intake power against the stopped windmill.
+            if (TRANSFER_HOLD_POWER > 0) transferGentle(TRANSFER_HOLD_POWER);
+            else stopTransfer();
+        } else {
+            transferGentle();
+        }
     }
 
     private boolean transferClosedLoopRunning() {

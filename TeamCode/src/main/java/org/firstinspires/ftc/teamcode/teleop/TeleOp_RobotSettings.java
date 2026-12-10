@@ -101,6 +101,10 @@ public class TeleOp_RobotSettings extends OpMode {
     private void run() {
         if (gamepad1.yWasPressed()) showAll = !showAll;
         if (showAll) {
+            // SettingsMenu reads the raw buttons: use up these presses here so they do not act on the short list.
+            gamepad1.xWasPressed();
+            gamepad1.dpadUpWasPressed();
+            gamepad1.dpadDownWasPressed();
             allMenu.handle(gamepad1);
             telemetry.addLine("ALL SETTINGS (advanced). Y = back to the short list.");
             telemetry.addLine("LB/RB group | D-pad pick/change | A x10, B /10 | X default");
@@ -112,8 +116,15 @@ public class TeleOp_RobotSettings extends OpMode {
             telemetry.addLine("No settings found.");
             return;
         }
+        int before = selected;
         if (gamepad1.dpadUpWasPressed()) selected = (selected + settings.size() - 1) % settings.size();
         if (gamepad1.dpadDownWasPressed()) selected = (selected + 1) % settings.size();
+        if (selected != before) {
+            // A new row only changes on a fresh press, not because right/left was still held.
+            heldDirection = gamepad1.dpad_right ? 1 : gamepad1.dpad_left ? -1 : 0;
+            repeating = false;
+            repeat.reset();
+        }
         Setting s = settings.get(selected);
 
         if (changeRequested() != 0) {

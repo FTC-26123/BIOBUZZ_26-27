@@ -118,23 +118,36 @@ public class TeleOp_ShooterAutoTune extends OpMode {
     public void loop() {
         boolean a = gamepad1.aWasPressed() | gamepad2.aWasPressed();
         boolean b = gamepad1.bWasPressed() | gamepad2.bWasPressed();
+        // Read every other press once per loop, in every phase, so a press made earlier (e.g. Y during the
+        // 1.5-minute tune) can never act later.
+        pressY = gamepad1.yWasPressed() | gamepad2.yWasPressed();
+        pressX = gamepad1.xWasPressed() | gamepad2.xWasPressed();
+        pressUp = gamepad1.dpadUpWasPressed() | gamepad2.dpadUpWasPressed();
+        pressDown = gamepad1.dpadDownWasPressed() | gamepad2.dpadDownWasPressed();
+        pressLeft = gamepad1.dpadLeftWasPressed() | gamepad2.dpadLeftWasPressed();
+        pressRight = gamepad1.dpadRightWasPressed() | gamepad2.dpadRightWasPressed();
+        pressBack = gamepad1.backWasPressed() | gamepad2.backWasPressed();
         switch (phase) {
             case READY:
-                if (gamepad1.dpadUpWasPressed() | gamepad2.dpadUpWasPressed()) testSpeed = Math.min(2200, testSpeed + 50);
-                if (gamepad1.dpadDownWasPressed() | gamepad2.dpadDownWasPressed()) testSpeed = Math.max(600, testSpeed - 50);
+                if (pressUp) testSpeed = Math.min(2200, testSpeed + 50);
+                if (pressDown) testSpeed = Math.max(600, testSpeed - 50);
                 if (a) beginCheck();
-                if (gamepad1.yWasPressed() | gamepad2.yWasPressed()) beginFine();
+                else if (pressY) beginFine();
                 break;
             case CHECK: checkStep(); break;
             case FEEDFORWARD: feedforwardStep(); break;
             case TRIAL_SETTLE: case TRIAL_DIP: case TRIAL_RECOVER: trialStep(); break;
             case DONE:
                 if (a && problems.isEmpty()) save();
-                if ((gamepad1.yWasPressed() | gamepad2.yWasPressed()) && problems.isEmpty()) beginFine();
+                if (pressY && problems.isEmpty()) beginFine();
                 ballCheck();
                 break;
             case SAVED:
-                if (gamepad1.yWasPressed() | gamepad2.yWasPressed()) beginFine();
+                if (pressY) beginFine();
+                if (b) {
+                    shooter.stop();
+                    message = "Flywheel stopped. Y = fine tune.";
+                }
                 ballCheck();
                 break;
             case FINE: fineStep(a); break;
@@ -424,6 +437,7 @@ public class TeleOp_ShooterAutoTune extends OpMode {
     }
 
     private void restore(String why) {
+        problems.clear();
         restoreValues();
         shooter.setTuneMode(Shooter.TuneMode.NORMAL);
         shooter.stop();
@@ -434,7 +448,8 @@ public class TeleOp_ShooterAutoTune extends OpMode {
     // ------------------------------------------------------------------ optional: real balls
     private void ballCheck() {
         if (!problems.isEmpty()) return;
-        if (gamepad1.right_trigger > 0.5 || gamepad2.right_trigger > 0.5) {
+        boolean wheelAllowed = phase != Phase.FINE || fineRunning;
+        if (wheelAllowed && (gamepad1.right_trigger > 0.5 || gamepad2.right_trigger > 0.5)) {
             shooter.setAutoTarget(testSpeed);
             shooter.start();
         } else {
@@ -442,14 +457,17 @@ public class TeleOp_ShooterAutoTune extends OpMode {
         }
         if (gamepad1.left_trigger > 0.5 || gamepad2.left_trigger > 0.5) intake.start();
         else if (gamepad1.left_bumper || gamepad2.left_bumper) intake.stop();
-        if (gamepad1.backWasPressed() | gamepad2.backWasPressed()) ballSpeeds.clear();
+        if (pressBack) ballSpeeds.clear();
         String status = shooter.getShooterStatus();
         if ("Shooting".equals(status) && !"Shooting".equals(lastStatus)) ballSpeeds.add(shooter.getLastSpeed());
         lastStatus = status;
     }
 
     // ------------------------------------------------------------------ fine tune
+    private boolean pressY, pressX, pressUp, pressDown, pressLeft, pressRight, pressBack;
+
     private void beginFine() {
+        problems.clear();   // a failed auto run must not block firing in fine tune
         shooter.setTuneMode(Shooter.TuneMode.NORMAL);
         shooter.setAutoTarget(testSpeed);
         shooter.spinUp();
@@ -461,10 +479,9 @@ public class TeleOp_ShooterAutoTune extends OpMode {
     }
 
     private void fineStep(boolean save) {
-        boolean up = gamepad1.dpadUpWasPressed() | gamepad2.dpadUpWasPressed();
-        boolean down = gamepad1.dpadDownWasPressed() | gamepad2.dpadDownWasPressed();
-        int dir = ((gamepad1.dpadRightWasPressed() | gamepad2.dpadRightWasPressed()) ? 1 : 0)
-                - ((gamepad1.dpadLeftWasPressed() | gamepad2.dpadLeftWasPressed()) ? 1 : 0);
+        boolean up = pressUp;
+        boolean down = pressDown;
+        int dir = (pressRight ? 1 : 0) - (pressLeft ? 1 : 0);
         if (up) fineSelected = (fineSelected + FINE.length - 1) % FINE.length;
         if (down) fineSelected = (fineSelected + 1) % FINE.length;
         RobotSettings.Setting setting = RobotSettings.find("Shooter PIDF", FINE[fineSelected]);
@@ -479,7 +496,7 @@ public class TeleOp_ShooterAutoTune extends OpMode {
             }
             message = setting.label + " = " + setting.text() + "  (not saved yet: A)";
         }
-        if (gamepad1.xWasPressed() | gamepad2.xWasPressed()) {
+        if (pressX) {
             fineRunning = !fineRunning;
             dipStage = 0;
             shooter.setTuneMode(Shooter.TuneMode.NORMAL);
@@ -490,7 +507,7 @@ public class TeleOp_ShooterAutoTune extends OpMode {
                 shooter.stop();
             }
         }
-        if ((gamepad1.yWasPressed() | gamepad2.yWasPressed()) && fineRunning && dipStage == 0) {
+        if (pressY && fineRunning && dipStage == 0) {
             shooter.setTuneMode(Shooter.TuneMode.OPEN_LOOP);
             shooter.setOpenLoopPower(0);
             dipStage = 1;
@@ -593,7 +610,7 @@ public class TeleOp_ShooterAutoTune extends OpMode {
                 hi = Math.max(hi, s);
                 b.append(String.format(Locale.US, "%.0f ", s));
             }
-            telemetry.addLine("Ball speeds at feed (X clears): " + b);
+            telemetry.addLine("Ball speeds at feed (Back clears): " + b);
             telemetry.addLine(String.format(Locale.US, "Spread %.0f ticks/s %s", hi - lo,
                     hi - lo <= 40 ? "- consistent" : "- too wide: raise 'Wait between balls s' or run again"));
         }

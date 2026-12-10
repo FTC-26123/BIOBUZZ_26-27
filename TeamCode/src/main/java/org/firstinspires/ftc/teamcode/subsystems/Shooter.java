@@ -239,6 +239,7 @@ public class Shooter {
         if (feedRequested && (STARTING.equals(shooterStatus) || SHOOTING.equals(shooterStatus))) return;
         feedRequested = true;
         firstBallPending = true;   // the first ball of this volley waits for a settled flywheel
+        resetStability();
         afterShot = false;   // the first ball of a volley does not wait
         if (SPINNING.equals(shooterStatus) || STARTING.equals(shooterStatus) || SHOOTING.equals(shooterStatus)) {
             // Flywheel already running: keep its PID state, the gate opens as soon as the speed is in the window.
@@ -261,6 +262,7 @@ public class Shooter {
         if (OFF.equals(shooterStatus) || STOPPING.equals(shooterStatus)) {
             pauseTimer.reset();
             resetPID();
+            resetStability();
             feedRequested = false;
             feedStage = FeedStage.NONE;
             shooterStatus = SPINNING;
@@ -597,6 +599,7 @@ public class Shooter {
     /** "Off" and "Stopping": no power; Stopping becomes Off once the wheel has coasted down. */
     private void idle() {
         boosting = false;
+        resetStability();
         if (shooter != null) {
             shooter.setPower(0);
         }
@@ -604,6 +607,11 @@ public class Shooter {
         if (STOPPING.equals(shooterStatus) && velocity < STOPPED_VELOCITY) {
             shooterStatus = OFF;
         }
+    }
+
+    private void resetStability() {
+        stableInWindow = false;
+        stableTimer.reset();
     }
 
     /** Clears the integral term (tuning: call after changing gains so old windup does not carry over). */
@@ -729,13 +737,12 @@ public class Shooter {
             } else {
                 feedReferenceValid = false;
             }
-            if (shot || speed < target - PAUSE_BELOW_TARGET || speed > target + PAUSE_ABOVE_TARGET || targetMoved) {
-                if (shot) {
-                    afterShot = true;
-                    // A counted load drop can stay inside the speed window. Start
-                    // the next-ball wait now instead of reusing an old window timer.
-                    inWindowTimer.reset();
-                }
+            if (shot || !feedPermit || speed < target - PAUSE_BELOW_TARGET || speed > target + PAUSE_ABOVE_TARGET
+                    || targetMoved) {
+                // Whatever closed the gate, the next ball waits for the speed to be back and settled: a counted load
+                // drop can stay inside the window, so restart the wait now instead of reusing an old timer.
+                afterShot = true;
+                inWindowTimer.reset();
                 shooterStatus = STARTING;
                 pauseTimer.reset();
                 feedReferenceValid = false;
@@ -748,7 +755,7 @@ public class Shooter {
             double recoveryWait = Double.isNaN(betweenBallsOverride) ? BETWEEN_BALLS_SEC : betweenBallsOverride;
             boolean settled = afterShot ? inWindowTimer.seconds() >= recoveryWait
                     : !firstBallPending || (stableInWindow && stableTimer.seconds() >= FIRST_BALL_SETTLE_SEC);
-            if (pauseTimer.seconds() >= MIN_PAUSE_SEC && inWindow && settled) {
+            if (feedPermit && pauseTimer.seconds() >= MIN_PAUSE_SEC && inWindow && settled) {
                 shooterStatus = SHOOTING;
                 afterShot = false;
             }

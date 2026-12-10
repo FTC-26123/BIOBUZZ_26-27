@@ -104,7 +104,7 @@ public final class Turret {
     public static double HOME_SLOW_POWER = 0.15, HOME_FAST_POWER = 0.35;
 
     // ---------------------- Zero remembered between OpModes (until the app restarts) ----------------------
-    private static boolean rememberedValid, rememberedFromSwitch;
+    private static boolean rememberedValid, rememberedFromSwitch, rememberedReversed;
     private static int rememberedZeroTicks, lastSeenTicks;
 
     public static double maxDegrees() { return TurretMath.clampLimit(LEFT_LIMIT_DEG, MAX_LIMIT_DEG); }
@@ -192,7 +192,9 @@ public final class Turret {
     public void initZero() {
         int now = motor.getCurrentPosition();
         boolean encoderReset = now == 0 && Math.abs(lastSeenTicks) > 50;
-        if (rememberedValid && !encoderReset) {
+        // Flipping "Turret reversed" flips the sign of the encoder count, so an old zero no longer fits.
+        boolean directionChanged = rememberedReversed != MotorDirections.TURRET_REVERSED;
+        if (rememberedValid && !encoderReset && !directionChanged) {
             stop();
             applyZero(rememberedZeroTicks, rememberedFromSwitch);
             zeroWasRemembered = true;
@@ -208,6 +210,7 @@ public final class Turret {
     private boolean zeroWasRemembered;
 
     private void applyZero(int ticks, boolean fromSwitch) {
+        rememberedReversed = MotorDirections.TURRET_REVERSED;
         zeroTicks = ticks;
         homed = true;
         zeroFromSwitch = fromSwitch;
@@ -230,6 +233,7 @@ public final class Turret {
         rememberedValid = true;
         rememberedFromSwitch = true;
         rememberedZeroTicks = ticks;
+        rememberedReversed = MotorDirections.TURRET_REVERSED;
         if (!wasHomed) targeting.reset();
     }
 
@@ -249,6 +253,12 @@ public final class Turret {
     public boolean tick() {
         double now = nowSec();
         lastSeenTicks = motor.getCurrentPosition();
+        // Watchdog: power is only meant to last until the next command. If nothing has commanded the turret for
+        // COMMAND_TIMEOUT_SEC (an OpMode that only calls tick() in some phases), stop it rather than let it run on.
+        if (lastPower != 0 && now - lastCommandTime > COMMAND_TIMEOUT_SEC) {
+            applyUnguarded(0);
+            status = "Stopped: no command";
+        }
         // Small errors may sit still against friction; the kS ramp pushes without moving on purpose.
         boolean exempt = autoTune != null && autoTune.rampingForKs()
                 || Double.isFinite(lastErrorDeg) && Math.abs(lastErrorDeg) < 5;
@@ -679,8 +689,13 @@ public final class Turret {
             if (power > 0 && ccwSwitch != null && ccwSwitch.pressed()) power = 0;
         }
         lastPower = power;
+        lastCommandTime = nowSec();
         motor.setPower(power);
     }
+
+    private double lastCommandTime = Double.NEGATIVE_INFINITY;
+    /** Longest a power may stay on without a new command (see {@link #tick()}). */
+    private static final double COMMAND_TIMEOUT_SEC = 0.15;
 
     // =====================================================================
     // Limits from the test OpMode

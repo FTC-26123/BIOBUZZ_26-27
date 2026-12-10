@@ -43,7 +43,8 @@ public final class TurretAim {
         }
     }
 
-    public boolean isAvailable() { return turret != null; }
+    /** A working turret (false when there is none or it switched itself off with a fault). */
+    public boolean isAvailable() { return turret != null && !turret.isFaulted(); }
 
     /** Call in start(): homes to a limit switch if they are turned on and it is not zeroed from one yet. */
     public void start() {
@@ -85,7 +86,9 @@ public final class TurretAim {
 
     /** False only when "Fire only when aimed" is on, the turret has a target, and it is not on it yet. */
     public boolean feedAllowed() {
-        return turret == null || !Turret.FIRE_ONLY_WHEN_AIMED || !turret.hasTarget() || turret.isAimed();
+        // A faulted turret is off: never let it block shooting (the driver aims with the robot instead).
+        return turret == null || turret.isFaulted() || !Turret.FIRE_ONLY_WHEN_AIMED || !turret.hasTarget()
+                || turret.isAimed();
     }
 
     public void addTelemetry(Telemetry telemetry) {

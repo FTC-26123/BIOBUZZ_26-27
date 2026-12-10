@@ -152,6 +152,10 @@ public final class TeleOp_TurretTestTune extends OpMode {
         }
         String now = gamepad1.left_bumper ? "LEFT" : gamepad1.right_bumper ? "RIGHT" : gamepad1.b ? "ZERO"
                 : gamepad1.back ? "SWITCHES" : gamepad1.start ? "TUNE" : "";
+        if (holding.equals("done")) {
+            if (!now.isEmpty()) return;   // one action per hold: wait until the button is let go
+            holding = "";
+        }
         if (!now.equals(holding)) {
             holding = now;
             holdTimer.reset();
@@ -213,10 +217,12 @@ public final class TeleOp_TurretTestTune extends OpMode {
         message = RobotSettings.save() ? setting.label + " = " + setting.text() + " (saved)" : RobotSettings.problem();
         if (Turret.USE_LIMIT_SWITCHES != wasUsingSwitches) {
             buildTurret();
+            if (turret == null) return;
             message += Turret.USE_LIMIT_SWITCHES ? ". Switches: " + turret.switchText() : "";
         }
         if (MotorDirections.TURRET_REVERSED != wasReversed) {
             buildTurret();
+            if (turret == null) return;
             message += ". Point the turret forward, then hold B on the MOVE screen.";
         }
     }
