@@ -11,8 +11,12 @@ import org.firstinspires.ftc.robotcore.external.navigation.CurrentUnit;
 /**
  * Subsystem controlling the intake roller motor, the windmill feeder servo, and the transfer motor.
  *
+ * <p>INTAKING (driver intake on, not shooting): roller in, transfer running with it, and the windmill turning
+ * BACKWARDS at {@link #WINDMILL_INTAKE_REVERSE_POWER} (80%) so balls are held back from the shooter until it fires.
+ * Turning the intake off stops all three.
+ *
  * <p>WINDMILL: a continuous-rotation SERVO (CRServo) named "windmill". Feeding = 100% forward, eject = 100%
- * backward, otherwise stopped. No slow reverses, no back-ups, no kicks: the robot has no dead spots to work around.
+ * backward, intaking = 80% backward, otherwise stopped.
  *
  * <p>TRANSFER: closed-loop velocity while feeding or ejecting (soft start + overcurrent protection); gentle
  * open-loop power while only intaking. It brakes at zero power. Every stop path goes through {@link #stopTransfer()}.
@@ -46,6 +50,8 @@ public class Intake {
     public static final String WINDMILL_NAME = "windmill";
     /** Feed power: 100%. Eject uses the same power backwards. */
     public static final double WINDMILL_FEED_POWER = 1.0;
+    /** While intaking (not shooting) the windmill runs BACKWARDS at this power (0..1). Robot Settings > Intake. */
+    public static double WINDMILL_INTAKE_REVERSE_POWER = 0.8;
 
     // Kept so older references still compile (ticks/sec).
     public static final double WINDMILL_VELOCITY = FEED_TICKS_PER_SEC;
@@ -90,7 +96,7 @@ public class Intake {
     private double transferIntakePower = TRANSFER_INTAKE_POWER;
 
     // ---------------------- State ----------------------
-    private enum WindmillState { OFF, FEED, EJECT, HOLD }
+    private enum WindmillState { OFF, FEED, EJECT, HOLD, INTAKE }
     private enum TransferState { STOPPED, GENTLE, FEED, REVERSE }
     private WindmillState windmillState = WindmillState.OFF;
     private TransferState transferState = TransferState.STOPPED;
@@ -157,12 +163,23 @@ public class Intake {
     // Public actions
     // =====================================================================
 
-    /** Runs the roller inwards and the transfer inward: full feed speed if the windmill is feeding, else gently. */
+    /**
+     * Runs the roller inwards and the transfer with it (full feed speed if the windmill is feeding, else gently).
+     * When not shooting, the windmill turns backwards at {@link #WINDMILL_INTAKE_REVERSE_POWER}.
+     */
     public void start() {
         intakeStatus = "Running Inwards";
         intake.setPower(-intakePower);
         rollerIn = true;
+        windmillToIntake();
         transferInward();
+    }
+
+    /** Windmill backwards for intaking, unless it is feeding or holding a shot (the shooter owns it then). */
+    private void windmillToIntake() {
+        if (windmillState != WindmillState.FEED && windmillState != WindmillState.HOLD) {
+            setWindmill(WindmillState.INTAKE);
+        }
     }
 
     /** Runs the roller, windmill, and transfer in reverse to eject game elements. */
@@ -181,11 +198,13 @@ public class Intake {
         stopTransfer();
     }
 
-    /** Stops only the roller. */
+    /** Stops the roller, and the transfer and windmill too if they were only running for intaking. */
     public void stopRoller() {
         intakeStatus = "Off";
         intake.setPower(0);
         rollerIn = false;
+        if (windmillState == WindmillState.INTAKE) setWindmill(WindmillState.OFF);
+        if (transferState == TransferState.GENTLE) stopTransfer();
     }
 
     /** Sets a custom roller speed. Positive = inwards, negative = reverse (ejects). */
@@ -195,6 +214,7 @@ public class Intake {
             intakeStatus = String.format(java.util.Locale.US, "Running Inwards at (%.2f)", speed);
             intake.setPower(-speed);
             rollerIn = true;
+            windmillToIntake();
             transferInward();
         } else if (speed < 0) {
             intakeStatus = String.format(java.util.Locale.US, "Running Reverse at (%.2f)", speed);
@@ -235,9 +255,12 @@ public class Intake {
     /** @return true while the roller is running inward (intaking or feeding). */
     public boolean isRollerIn() { return rollerIn; }
 
-    /** Stops windmill feeding. A transfer that was feeding drops to its gentle intake power. */
+    /**
+     * Stops windmill feeding. While the intake is on, the windmill goes back to turning backwards and a transfer
+     * that was feeding drops to its gentle intake power.
+     */
     public void stopWindmill() {
-        setWindmill(WindmillState.OFF);
+        setWindmill(rollerIn ? WindmillState.INTAKE : WindmillState.OFF);
         if (transferState == TransferState.FEED) transferGentle();
     }
 
@@ -333,6 +356,7 @@ public class Intake {
         switch (state) {
             case FEED:  windmillPower = WINDMILL_FEED_POWER; break;    // 100% forward
             case EJECT: windmillPower = -WINDMILL_FEED_POWER; break;   // 100% backward
+            case INTAKE: windmillPower = -Math.max(0, Math.min(1, WINDMILL_INTAKE_REVERSE_POWER)); break;
             default:    windmillPower = 0; break;                      // OFF and HOLD: stopped
         }
         windmill.setPower(windmillPower);
