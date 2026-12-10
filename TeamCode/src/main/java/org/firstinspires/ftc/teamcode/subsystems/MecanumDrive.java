@@ -79,6 +79,11 @@ public class MecanumDrive {
         return positionHold != null ? positionHold.readPose() : null;
     }
 
+    /** Pinpoint velocity read with the last {@link #readPose()} (null if unavailable). */
+    public com.pedropathing.math.Velocity readVelocity() {
+        return positionHold != null ? positionHold.readVelocity() : null;
+    }
+
     public String getPositionHoldStatus() {
         return positionHold == null ? holdUnavailable : positionHold.getStatus();
     }

@@ -108,6 +108,8 @@ public final class TeleOpPositionHold {
     // Keeps ownership/transition tests independent of Android; production uses PedroBackend below.
     public interface Backend {
         Pose updatePose();
+        /** Robot velocity from the last updatePose() (field frame), or null if not known. */
+        default Velocity lastVelocity() { return null; }
         void hold(Pose target, double dt);
         /** Hold x/y (and heading unless overridden); turnPower = turn power to use instead (NaN = hold heading). */
         default void hold(Pose target, double dt, double turnPower) { hold(target, dt); }
@@ -273,6 +275,16 @@ public final class TeleOpPositionHold {
     /** Apply changed hold settings (stiffness rebuilds the controller; KI, KD and max power are read live). */
     public void refreshTuning() { backend.refresh(); }
 
+    /** Velocity read with the last pose (Pinpoint, field frame), or null. Call after {@link #readPose()}. */
+    public Velocity readVelocity() {
+        try {
+            Velocity v = backend.lastVelocity();
+            return v != null && Double.isFinite(v.vx) && Double.isFinite(v.vy) && Double.isFinite(v.omega) ? v : null;
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
     /** Reads the current Pinpoint pose safely (returns null if odometry is not ready). */
     public Pose readPose() {
         try {
@@ -323,8 +335,13 @@ public final class TeleOpPositionHold {
                     || !Double.isFinite(velocity.omega)) {
                 throw new IllegalStateException("Invalid velocity");
             }
+            lastVelocity = velocity;
             return follower.pose();
         }
+
+        private Velocity lastVelocity;
+
+        @Override public Velocity lastVelocity() { return lastVelocity; }
 
         private final HoldExtras extras = new HoldExtras();
 

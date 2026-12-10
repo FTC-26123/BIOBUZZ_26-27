@@ -21,7 +21,8 @@ import org.firstinspires.ftc.teamcode.subsystems.Turret;
  *   Y / X                    jump +90 / -90 degrees (shows how well it is tuned)
  *   Hold LB 1 s              save the LEFT limit here   (it is stored 5 deg inside, for safety)
  *   Hold RB 1 s              save the RIGHT limit here  (same)
- *   Hold B 1 s               set zero here (turret pointing straight forward)
+ *   Hold B 1 s               set zero here (turret pointing straight forward); also clears a FAULT
+ *   Hold START 1 s           AUTO-TUNE: finds kS, kV, kP, kD by itself (~20 s, needs 60 deg room each side)
  *   LT                       tracking ON/OFF: the turret follows our cell; drive with the left stick and
  *                            turn the robot with the right stick to see it hold on
  *   Hold BACK 1 s            LIMIT SWITCHES (only when "Use limit switches" is on): measure where both
@@ -41,9 +42,9 @@ import org.firstinspires.ftc.teamcode.subsystems.Turret;
 @TeleOp(name = "Turret Test + Tune", group = "Setup")
 public final class TeleOp_TurretTestTune extends OpMode {
     private static final String[] TUNABLE = {
-            "kP", "kD", "kS", "kI", "Max power", "Tolerance deg", "Stick deg per s", "Turret reversed",
+            "kP", "kD", "kS", "kV", "kI", "Max power", "Tolerance deg", "Stick deg per s", "Turret reversed",
             "Left limit deg", "Right limit deg", "Slow zone deg", "Use limit switches", "Home at start",
-            "Switch pressed = LOW"
+            "Switch pressed = LOW", "Motor ticks per rev", "Motor gear teeth", "Turret gear teeth"
     };
     private static final double HOLD_SEC = 1.0;
 
@@ -104,6 +105,10 @@ public final class TeleOp_TurretTestTune extends OpMode {
         }
         boolean wasBusy = turret.isBusy();
         if (gamepad1.aWasPressed()) tuneScreen = !tuneScreen;
+        if (wasBusy && (Math.abs(gamepad1.right_stick_x) > 0.5 || Math.abs(gamepad1.left_stick_y) > 0.5)) {
+            turret.stop();   // any stick stops homing, calibration or auto-tune
+            message = "Stopped";
+        }
         if (tuneScreen) editSettings();
         else moveScreenButtons();
 
@@ -125,6 +130,9 @@ public final class TeleOp_TurretTestTune extends OpMode {
             if (Turret.kP > 0) turret.manual(stick);
             else turret.runPower(stick * Turret.RAW_MAX_POWER);
         }
+        if (turret.takeAutoTuneSuccess()) {
+            message = RobotSettings.save() ? "Auto-tune saved: " + turret.autoTuneText() : RobotSettings.problem();
+        }
         if (wasBusy && !turret.isBusy() && Turret.SWITCHES_CALIBRATED && calibrating) {
             message = RobotSettings.save() ? "Switch calibration saved" : RobotSettings.problem();
         }
@@ -143,7 +151,7 @@ public final class TeleOp_TurretTestTune extends OpMode {
             turret.stop();
         }
         String now = gamepad1.left_bumper ? "LEFT" : gamepad1.right_bumper ? "RIGHT" : gamepad1.b ? "ZERO"
-                : gamepad1.back ? "SWITCHES" : "";
+                : gamepad1.back ? "SWITCHES" : gamepad1.start ? "TUNE" : "";
         if (!now.equals(holding)) {
             holding = now;
             holdTimer.reset();
@@ -161,6 +169,12 @@ public final class TeleOp_TurretTestTune extends OpMode {
                 message = ok ? String.format("RIGHT limit = %.0f deg", Turret.RIGHT_LIMIT_DEG)
                         : "Turn RIGHT (clockwise) past 10 deg first";
                 break;
+            case "TUNE":
+                tracking = false;
+                ok = false;
+                message = turret.startAutoTune() ? "AUTO-TUNE running: hands clear. Any stick stops it."
+                        : turret.autoTuneText();
+                break;
             case "SWITCHES":
                 tracking = false;
                 calibrating = turret.startSwitchCalibration();
@@ -168,9 +182,10 @@ public final class TeleOp_TurretTestTune extends OpMode {
                 message = turret.getSwitchMessage();
                 break;
             default:
-                turret.setForwardZero();
+                boolean wasFault = turret.isFaulted();
+                turret.clearFaultAndZeroHere();
                 ok = false;
-                message = "Zero set here";
+                message = wasFault ? "Fault cleared and zero set here" : "Zero set here";
                 break;
         }
         if (ok && !RobotSettings.save()) message = RobotSettings.problem();
@@ -213,7 +228,8 @@ public final class TeleOp_TurretTestTune extends OpMode {
         }
         telemetry.addLine(tuneScreen
                 ? "TUNE  | D-pad: pick/change (LB x10, RB /10) | Stick: turn | Y/X: +/-90 | A: back"
-                : "MOVE  | Stick: turn | Y/X: +/-90 | hold LB/RB: set limit | hold B: zero | LT: track | A: tune"
+                : "MOVE  | Stick: turn | Y/X: +/-90 | hold LB/RB: limit | hold B: zero | hold START: auto-tune"
+                + " | LT: track | A: tune"
                 + (Turret.USE_LIMIT_SWITCHES ? " | hold BACK: calibrate switches" : ""));
         telemetry.addData("Drive mode", tracking ? "TRACKING our cell" : Turret.kP > 0 ? "PID"
                 : "PLAIN POWER (kP is 0: tune it on the TUNE screen)");
@@ -224,6 +240,11 @@ public final class TeleOp_TurretTestTune extends OpMode {
                 Turret.LEFT_LIMIT_DEG, Turret.RIGHT_LIMIT_DEG, turret.getRoomToLimitDegrees());
         telemetry.addData("Speed / power", "%.0f deg/s / %.2f", turret.getSpeedDegreesPerSecond(), turret.getPower());
         telemetry.addData("Limit switches", turret.switchText());
+        if (!turret.autoTuneText().isEmpty()) telemetry.addData("Auto-tune", turret.autoTuneText());
+        if (turret.isFaulted()) telemetry.addLine("!! " + turret.getStatus() + " -> fix it, then hold B !!");
+        if (turret.usesRememberedZero()) {
+            telemetry.addLine("Zero kept from the last OpMode. Hold B with the turret forward to re-zero.");
+        }
         if (!turret.getSwitchMessage().isEmpty()) telemetry.addLine(turret.getSwitchMessage());
         if (!holding.isEmpty() && !holding.equals("done")) {
             telemetry.addLine(String.format("Holding %s ... %.1f s", holding, Math.max(0, HOLD_SEC - holdTimer.seconds())));

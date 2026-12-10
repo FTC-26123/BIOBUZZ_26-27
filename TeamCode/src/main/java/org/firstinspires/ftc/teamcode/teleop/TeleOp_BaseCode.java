@@ -102,7 +102,7 @@ public abstract class TeleOp_BaseCode extends OpMode {
         // Limelight vision & AprilTag alignment updates
         boolean aim = aimButton();
         autoShot.update(aim);
-        turretAim.update(driveTrain.readPose(), limelight.getLastResult(), blueAlliance(), -gamepad2.right_stick_x,
+        turretAim.update(driveTrain.readPose(), driveTrain.readVelocity(), limelight.getLastResult(), blueAlliance(), -gamepad2.right_stick_x,
                 TeleOpRuntime.seconds());
         if (!turretAim.feedAllowed()) shooter.setFeedPermit(false);
         aprilTagAlignment.update();

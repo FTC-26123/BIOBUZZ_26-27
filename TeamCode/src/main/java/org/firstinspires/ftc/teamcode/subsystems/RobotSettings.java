@@ -236,8 +236,10 @@ public final class RobotSettings {
                 () -> Turret.HOME_SLOW_POWER, v -> Turret.HOME_SLOW_POWER = v);
         num(g, "Home fast power", 0.01, 0.05, 0.6, "Power while still far from the switch",
                 () -> Turret.HOME_FAST_POWER, v -> Turret.HOME_FAST_POWER = v);
-        num(g, "kP", 0.001, 0, 1, "Power per degree of error. Tune FIRST (Turret Test + Tune OpMode)",
+        num(g, "kP", 0.001, 0, 1, "Power per degree of error (Turret Test + Tune: hold START = auto-tune)",
                 () -> Turret.kP, v -> Turret.kP = v);
+        num(g, "kV", 0.0001, 0, 0.05, "Power per deg/s the aim moves: keeps up while the robot turns (auto-tune)",
+                () -> Turret.kV, v -> Turret.kV = v);
         num(g, "kD", 0.0001, 0, 1, "Damping per degree/sec. Add after kP if it overshoots",
                 () -> Turret.kD, v -> Turret.kD = v);
         num(g, "kS", 0.01, 0, 0.5, "Least power that moves the turret. Raise if it stops short",
@@ -250,6 +252,26 @@ public final class RobotSettings {
                 () -> Turret.TOLERANCE_DEGREES, v -> Turret.TOLERANCE_DEGREES = v);
         num(g, "Stick deg per s", 5, 5, 360, "Joystick speed at full stick",
                 () -> Turret.MANUAL_DEGREES_PER_SECOND, v -> Turret.MANUAL_DEGREES_PER_SECOND = v);
+        num(g, "Swing confirm s", 0.1, 0, 3, "Stick held into a limit this long swings it round the other way",
+                () -> Turret.SWING_CONFIRM_SEC, v -> Turret.SWING_CONFIRM_SEC = v);
+        bool(g, "Voltage comp", "Scale turret power by 12 V / battery",
+                () -> Turret.VOLTAGE_COMPENSATION, v -> Turret.VOLTAGE_COMPENSATION = v);
+        bool(g, "Moving shot lead", "Aim ahead for the robot's speed during the ball's flight",
+                () -> Turret.MOVING_SHOT_LEAD, v -> Turret.MOVING_SHOT_LEAD = v);
+        num(g, "Ball speed in per s", 10, 50, 1500, "Ball speed along the floor, for the moving shot lead",
+                () -> Turret.BALL_SPEED_IN_PER_SEC, v -> Turret.BALL_SPEED_IN_PER_SEC = v);
+        bool(g, "Search when lost", "Match TeleOp: sweep slowly to find our cell before it has been seen",
+                () -> Turret.SEARCH_WHEN_LOST, v -> Turret.SEARCH_WHEN_LOST = v);
+        num(g, "Search range deg", 5, 10, 340, "Sweep this far each side of forward (stays inside the limits)",
+                () -> Turret.SEARCH_RANGE_DEG, v -> Turret.SEARCH_RANGE_DEG = v);
+        num(g, "Search deg per s", 5, 10, 180, "Sweep speed (too fast blurs the tags)",
+                () -> Turret.SEARCH_DEG_PER_SEC, v -> Turret.SEARCH_DEG_PER_SEC = v);
+        num(g, "Motor ticks per rev", 0.1, 1, 10000, "Encoder counts per motor output turn (117 RPM: 1425.1)",
+                () -> Turret.MOTOR_TICKS_PER_REV, v -> Turret.MOTOR_TICKS_PER_REV = v);
+        num(g, "Motor gear teeth", 1, 1, 500, "Teeth on the gear on the turret motor",
+                () -> Turret.MOTOR_GEAR_TEETH, v -> Turret.MOTOR_GEAR_TEETH = v);
+        num(g, "Turret gear teeth", 1, 1, 2000, "Teeth on the turret ring",
+                () -> Turret.TURRET_GEAR_TEETH, v -> Turret.TURRET_GEAR_TEETH = v);
         num(g, "Pivot forward in", 0.25, -30, 30, "Robot centre forward to the turret pivot",
                 () -> Turret.PIVOT_FORWARD_IN, v -> Turret.PIVOT_FORWARD_IN = v);
         num(g, "Pivot left in", 0.25, -30, 30, "Robot centre left to the turret pivot",

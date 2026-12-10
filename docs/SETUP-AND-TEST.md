@@ -37,21 +37,28 @@ backwards in later steps, flip it here (d-pad right/left). It saves at once.
 
 ### 2a. Zero: the one thing that must always be right
 
-The turret has no switch telling it where "forward" is. **It takes the position it is in when you press INIT
-as zero (straight forward)**, and the limits are measured from that zero.
+Without limit switches (2e) the turret has nothing telling it where "forward" is. **The first OpMode after the
+robot is turned on takes the position the turret is in at INIT as zero (straight forward)**, and the limits are
+measured from that zero.
 
 - Put a witness mark on the turret and the frame (tape or paint) that line up when it points straight forward.
-- Line the marks up **before every INIT**: tests, TeleOp and autonomous.
-- If the zero is wrong, the limits are wrong by the same amount. This is the only way the turret can be
-  driven past a hard stop.
+- Line the marks up **before the first INIT after turning the robot on**.
+- **After that the zero is remembered** until the robot is turned off or the app restarts. TeleOp after
+  autonomous keeps the autonomous zero, even though the turret stopped somewhere else; the INIT screen says
+  "Zero kept from the last OpMode" with the current angle.
+  - If the encoder was reset, the remembered zero is dropped and the INIT position is used again.
+  - To re-zero on purpose: Turret Test + Tune, turret forward, **hold B for 1 s**.
+- If the zero is wrong, the limits are wrong by the same amount. That is why the zero matters so much, and why the
+  limit switches (2e) are the best fix.
 
 ### 2b. Direction
 
 1. Line up the marks, open **Turret Test + Tune**, press INIT then START.
 2. With kP at 0 the stick uses plain power ("PLAIN POWER" on screen). Push the **right stick right**.
    The turret must turn **clockwise** (seen from above) and the angle must go **down** (negative).
-3. If it is the other way, press **A** (TUNE screen), pick **Turret reversed**, d-pad right to flip it.
-   Line the marks up again and **hold B for 1 s** (zero) on the MOVE screen.
+3. If it is the other way, the turret stops itself with "FAULT: Turret turns the WRONG WAY". Press **A** (TUNE
+   screen), pick **Turret reversed**, d-pad right to flip it. Line the marks up again and **hold B for 1 s**
+   (zero, clears the fault) on the MOVE screen.
 
 ### 2c. Limits (set them carefully, once)
 
@@ -77,16 +84,26 @@ Which way it turns: to any direction it takes the **shortest move that stays ins
 would cross a limit (for example from +260 to +280 with a 270 limit it goes to -80). Once it has picked a way
 round it sticks with it, so a target directly behind cannot make it swap back and forth.
 
-### 2d. Tune the turret PID
+### 2d. Tune the turret (automatic)
 
-TUNE screen (press A). Watch the result of each change with **Y / X** (jump +90 / -90 degrees).
+1. Turn the turret near the middle of its travel: it needs 60 degrees of room each side.
+2. MOVE screen: **hold START for 1 s**. Hands clear. It takes about 20 seconds and does everything itself:
+   - **kS**: power ramps up slowly each way until it starts turning (friction).
+   - **kV**: short runs at two powers (how much power per degree/second, used to keep up while the robot turns).
+   - **kP**: 40 degree steps out and back with growing kP; keeps the fastest that settles without overshooting.
+   - **kD**: tries a stronger kP with damping; keeps it only if it settles faster.
+3. It saves by itself and shows the numbers. Any stick stops it.
+4. Check with **Y / X** (jump +90 / -90 degrees). To adjust by hand: TUNE screen (press A), then:
+   - **kP** up = faster, but more overshoot.
+   - **kD** up = less overshoot.
+   - **kS** up if it stops a degree short.
+   - **kV** up if it lags while the robot spins.
+   - **kI**: leave at 0.
 
-1. **kP**: raise it (d-pad right; hold LB for bigger steps) until a 90 degree jump arrives quickly and just
-   overshoots a little.
-2. **kD**: raise it until the overshoot is gone.
-3. **kS**: if it stops a degree or two short, raise kS until it just reaches the target.
-4. **kI**: leave at 0 unless it always stops short and kS does not fix it.
-5. **Max power**: lower it if it is violent, raise it if it is slow on big moves.
+**Gearing:** the angle comes from the encoder and the gears. If the turret motor or gears are not a 117 RPM
+goBILDA (1425.1 counts per turn) driving a 64 tooth gear into a 176 tooth ring, set **Motor ticks per rev**,
+**Motor gear teeth** and **Turret gear teeth** on the TUNE screen. Check: jump +90 must turn the turret a real
+quarter turn.
 
 ### 2e. Limit switches (optional: everything above works without them)
 
@@ -130,6 +147,47 @@ The feature is **OFF until you turn it on**. With it off the switches are ignore
    The status line shows "Limelight + odometry" while it sees the tags and "Odometry only" when it does not.
 4. Turn the robot all the way round. The turret must go the short way, and never past a limit.
 
+What the tracking corrects for:
+
+- **Camera delay:** each picture is matched to where the robot and turret were when it was taken.
+- **Robot turning:** a feedforward (kV) on how fast the aim is moving, so it does not lag behind a spin.
+- **Battery voltage:** turret power is scaled to 12 V.
+- **Moving shots:** the ball keeps the robot's speed, so it aims that far back from the target to be carried onto
+  it. Set **Ball speed in per s** (Robot Settings > Turret, all settings) to the ball's speed along the floor.
+- **Not seen yet:** in the match TeleOps the turret sweeps slowly (+/-120 degrees, inside the limits) until it
+  finds our cell (**Search when lost**). The driver's stick always takes over.
+
+### 2g. Safety faults
+
+The turret switches itself OFF and shows "FAULT" (on every screen, and "!! TURRET OFF" in the match TeleOp) if:
+
+- it gets real power but does not turn (encoder unplugged, turret jammed, on a hard stop), or
+- it turns the opposite way to the power (motor direction wrong: flip **Turret reversed**).
+
+Fix the cause, point the turret forward, and **hold B for 1 s** in Turret Test + Tune.
+
+In the match TeleOp, pushing the stick into a limit stops at the limit. Keep pushing for half a second
+(**Swing confirm s**) and it swings round the other way to the same direction.
+
+### 2h. Checking the turret code on a laptop
+
+The turret logic is tested on a laptop against a simulated turret (inertia, friction, braking, hard stops):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools/turret/check-turret.ps1
+```
+
+The checks cover:
+
+- limits never crossed (400 random runs)
+- the shortest legal move
+- that the kV feedforward helps tracking
+- wrong-way and dead-encoder faults, and no false faults in normal driving
+- switch calibration and homing, including a broken switch
+- the auto-tune
+
+Run it after changing any `Turret*` file.
+
 ## 3. Limelight (Limelight Check)
 
 Nothing moves. Works in INIT.
@@ -163,8 +221,9 @@ Nothing moves. Works in INIT.
 
 ## 5. Match
 
-- Line up the turret marks **before INIT**. The INIT screen says "Zeroed: keep the turret pointing STRAIGHT
-  FORWARD until START".
+- First OpMode after turning the robot on (usually autonomous): line up the turret marks **before INIT**.
+  After that the zero is kept, so TeleOp does not need the turret forward. The INIT screen always says which:
+  "Zeroed here: the turret must point STRAIGHT FORWARD now" or "Zero kept from the last OpMode".
 - The turret tracks by itself all match.
 - Two-controller TeleOp: driver 2's right stick turns it by hand while pushed. Let go and tracking takes over again.
 - "Fire only when aimed" (Robot Settings, on by default): once the turret has found the cell, balls feed only
@@ -173,7 +232,9 @@ Nothing moves. Works in INIT.
 ## Pre-match checklist
 
 1. Battery charged (12.5 V or more).
-2. Turret witness marks lined up before INIT (with limit switches on and calibrated: it homes itself at START).
-3. Limelight Check: our alliance, centre spread GOOD, STEADY.
-4. Turret Test + Tune: stick moves it both ways and stops at both limits.
-5. Fire a few balls in Shooter Tune (hold RT): spread under 40.
+2. Turret witness marks lined up before the first INIT after power-on (with limit switches on and calibrated: it
+   homes itself at START).
+3. No "FAULT" on the turret line.
+4. Limelight Check: our alliance, centre spread GOOD, STEADY.
+5. Turret Test + Tune: stick moves it both ways and stops at both limits.
+6. Fire a few balls in Shooter Tune (hold RT): spread under 40.
