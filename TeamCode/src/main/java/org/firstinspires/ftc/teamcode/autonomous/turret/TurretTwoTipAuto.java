@@ -242,7 +242,7 @@ public abstract class TurretTwoTipAuto extends OpMode {
         pinpoint = hardwareMap.get(GoBildaPinpointDriver.class, "pinpoint");
         intake.init(hardwareMap);
         shooter.init(hardwareMap, intake);
-        flowerArm.init(hardwareMap, true);
+        flowerArm.init(hardwareMap);   // optional: OFF unless Robot Settings > Flower ramp > Enabled
         leds.init(hardwareMap);
         ready = true;
         DcMotorEx turretMotor = hardwareMap.tryGet(DcMotorEx.class, "turret");
@@ -262,7 +262,8 @@ public abstract class TurretTwoTipAuto extends OpMode {
         telemetry.addData("Start visualizer inches", "%.4f, %.4f", start.x() + 70.75, start.y() + 70.75);
         telemetry.addData("Heading degrees", Math.toDegrees(start.heading()));
         telemetry.addData("Flower arm", flowerArm.getStatus());
-        telemetry.addLine("START lowers the flower ramp before driving.");
+        telemetry.addLine(FlowerArm.ENABLED ? "START lowers the flower ramp before driving."
+                : "Flower ramp is OFF: this auto will only PARK (Robot Settings > Flower ramp > Enabled).");
         telemetry.addLine("On the robot, center the turret and press Y before START.");
     }
 
@@ -285,11 +286,13 @@ public abstract class TurretTwoTipAuto extends OpMode {
             finish(setupError);
             return;
         }
-        if (tipGoal() > 0 && (turret == null || !Double.isFinite(turret.getAngleDegrees()) || !camera.isAvailable())) {
+        // Without the (optional) flower ramp this auto can only park.
+        int goal = FlowerArm.ENABLED ? tipGoal() : 0;
+        if (goal > 0 && (turret == null || !Double.isFinite(turret.getAngleDegrees()) || !camera.isAvailable())) {
             finish(!camera.isAvailable() ? "Limelight unavailable" : "Set turret zero during INIT");
             return;
         }
-        if (tipGoal() > 0) camera.start();
+        if (goal > 0) camera.start();
         if (turret != null) turret.startHoming();   // only with limit switches on and calibrated
         clock.reset();
         leg = totalReleases = batches = 0;
@@ -300,7 +303,8 @@ public abstract class TurretTwoTipAuto extends OpMode {
         rampWaitBegan = 0;
         follower.stop();
         follower.drivetrain.stop();
-        if (tipGoal() == 0) {
+        if (goal == 0) {
+            if (!FlowerArm.ENABLED && tipGoal() > 0) result = "Flower ramp OFF: parking only";
             startParkOnly();
             report();
             return;

@@ -147,6 +147,8 @@ public final class RobotSettings {
 
         // ---------------- Intake ----------------
         g = "Flower ramp";
+        bool(g, "Enabled", "Use the flower ramp (servo flowerArm). OFF = TeleOp button does nothing, turret auto parks",
+                () -> FlowerArm.ENABLED, v -> FlowerArm.ENABLED = v);
         num(g, "Up deg", 1, 0, 360, "Servo angle for UP (normal driving). Set in Flower Ramp Tune",
                 () -> FlowerArm.UP_DEG, v -> FlowerArm.UP_DEG = v);
         num(g, "Down deg", 1, 0, 360, "Servo angle for DOWN (lets balls out of a flower). Set in Flower Ramp Tune",

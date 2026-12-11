@@ -12,6 +12,7 @@ import java.util.Locale;
 
 /**
  * FLOWER RAMP TUNE. Gamepad 1. Press START first (the servo may not move during INIT).
+ * The ramp is an optional feature: it must be turned on first (Robot Settings > Flower ramp > Enabled).
  *
  * <pre>
  *   A                  switch the ramp UP / DOWN (slowly, at the saved speed)

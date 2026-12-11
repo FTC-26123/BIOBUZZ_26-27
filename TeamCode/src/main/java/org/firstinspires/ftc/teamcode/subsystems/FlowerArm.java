@@ -23,8 +23,11 @@ import java.util.Locale;
  * </ul>
  */
 public class FlowerArm {
-    /** Kept so older code compiles: the ramp is used whenever the servo is in the robot configuration. */
-    public static boolean ENABLED = true;
+    /**
+     * OPTIONAL FEATURE, OFF until turned on (Robot Settings > Flower ramp > Enabled). While off the servo is never
+     * touched: the TeleOp button does nothing and the turret autonomous only parks.
+     */
+    public static boolean ENABLED = false;
     public static final String SERVO_NAME = "flowerArm";
 
     /** Servo angle (degrees) for UP and DOWN. Robot Settings > Flower ramp. */
@@ -50,11 +53,16 @@ public class FlowerArm {
 
     public void init(HardwareMap hardwareMap) { init(hardwareMap, false); }
 
-    /** Finds the servo. Does NOT move it. ({@code requiredForThisOpMode} is kept so older code compiles.) */
+    /** Finds the servo (only when the ramp is enabled). Does NOT move it. */
     public void init(HardwareMap hardwareMap, boolean requiredForThisOpMode) {
         RobotSettings.ensureLoaded();
-        servo = hardwareMap.tryGet(Servo.class, SERVO_NAME);
-        problem = servo == null ? "servo \"" + SERVO_NAME + "\" not in the configuration" : "";
+        if (!ENABLED) {
+            servo = null;
+            problem = "OFF (turn on: Robot Settings > Flower ramp > Enabled)";
+        } else {
+            servo = hardwareMap.tryGet(Servo.class, SERVO_NAME);
+            problem = servo == null ? "servo \"" + SERVO_NAME + "\" not in the configuration" : "";
+        }
         state = State.UNKNOWN;
         wantDown = false;
         commandedDeg = targetDeg = Double.NaN;

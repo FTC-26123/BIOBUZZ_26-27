@@ -46,6 +46,7 @@ public class TeleOp_RobotSettings extends OpMode {
             {"Turret", "Fire only when aimed", "Fire only when aimed"},
             {"Turret", "Use limit switches", "Use limit switches"},
             {null, "FLOWER RAMP", null},
+            {"Flower ramp", "Enabled", "Flower ramp ON"},
             {"Flower ramp", "Up deg", "Up angle (deg)"},
             {"Flower ramp", "Down deg", "Down angle (deg)"},
             {"Flower ramp", "Speed deg per s", "Ramp speed (deg/s)"},
