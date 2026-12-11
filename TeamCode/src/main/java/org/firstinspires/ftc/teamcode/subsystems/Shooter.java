@@ -711,6 +711,26 @@ public class Shooter {
      *                battery sagged), speed > target + PAUSE_ABOVE_TARGET, or the driver changed the target and the
      *                speed is not inside the new window yet.
      */
+    /**
+     * Why balls are not feeding right now while fire is held ("" when feeding or not firing). For the Driver Station.
+     */
+    public String feedWaitReason() {
+        if (!feedRequested || feedStage == FeedStage.FEED) return "";
+        if (!feedPermit) return "AIM (turret or camera not on target; see Fire only when aimed / Aim gate)";
+        if (isUntuned()) return "";
+        double target = controlTarget();
+        if (boosting) return String.format(java.util.Locale.US, "flywheel spinning up (%.0f of %.0f)", velocity, target);
+        if (velocity < target - RESUME_BELOW_TARGET) {
+            return String.format(java.util.Locale.US, "flywheel too SLOW: %.0f, needs %.0f+ (tune the shooter)",
+                    velocity, target - RESUME_BELOW_TARGET);
+        }
+        if (velocity > target + RESUME_ABOVE_TARGET) {
+            return String.format(java.util.Locale.US, "flywheel too FAST: %.0f, needs under %.0f", velocity,
+                    target + RESUME_ABOVE_TARGET);
+        }
+        return "speed settling (a moment)";
+    }
+
     /** True when no flywheel gains are set (all 0): the speed cannot be held, so the speed gate is skipped. */
     public static boolean isUntuned() { return kS == 0 && kF == 0 && kP == 0 && kI == 0 && kD == 0; }
 

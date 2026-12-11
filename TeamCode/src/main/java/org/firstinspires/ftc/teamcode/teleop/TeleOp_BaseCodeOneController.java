@@ -135,6 +135,11 @@ public abstract class TeleOp_BaseCodeOneController extends OpMode {
         if (intake.isJammed()) telemetry.addLine("!! FEED JAMMED - eject with Back, then fire again !!");
         autoShot.addTelemetry(telemetry);
         turretAim.addTelemetry(telemetry);
+        String waiting = shooter.feedWaitReason();
+        if (!waiting.isEmpty()) {
+            if (!turretAim.feedAllowed()) waiting += " [turret not aimed yet]";
+            telemetry.addData("Feed waiting for", waiting);
+        }
 
         telemetry.addData("Runtime:", TeleOpRuntime.seconds());
         telemetry.setMsTransmissionInterval(30);
