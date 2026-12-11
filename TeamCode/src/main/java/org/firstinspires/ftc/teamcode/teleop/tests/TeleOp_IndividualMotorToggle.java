@@ -26,6 +26,8 @@ import java.util.Locale;
  * G1 Y                   turn EVERYTHING off
  * </pre>
  *
+ * Each device runs exactly the way the robot code runs it (same power sign), so if it moves the right way here it
+ * moves the right way in TeleOp and autonomous, and B fixes both at once.
  * Motors run open loop (plain power, no PID) so the number shown is exactly what is sent. Devices missing from the
  * robot configuration are listed as "not in config" instead of crashing.
  *
@@ -41,6 +43,7 @@ public class TeleOp_IndividualMotorToggle extends OpMode {
     private static final class Device {
         final String name;
         final String settingLabel;   // label in Robot Settings > Motor directions
+        String meaning = "";         // what ON does on the robot, e.g. "pulls balls IN"
         DcMotorSimple hw;            // null = not in config
         DcMotorEx encoder;           // non-null for motors (encoder speed shown)
         double powerScale = 1.0;
@@ -63,14 +66,23 @@ public class TeleOp_IndividualMotorToggle extends OpMode {
     public void init() {
         RobotSettings.ensureLoaded();
         devices.clear();
-        addMotor("Front left drive", "frontLeftMotor", "Front left reversed", 0.5, MotorDirections.frontLeft());
-        addMotor("Front right drive", "frontRightMotor", "Front right reversed", 0.5, MotorDirections.frontRight());
-        addMotor("Back left drive", "backLeftMotor", "Back left reversed", 0.5, MotorDirections.backLeft());
-        addMotor("Back right drive", "backRightMotor", "Back right reversed", 0.5, MotorDirections.backRight());
-        addMotor("Intake roller", "intake", "Intake reversed", Intake.INTAKE_POWER, MotorDirections.intake());
-        addMotor("Transfer", "transfer", "Transfer reversed", 0.5, MotorDirections.transfer());
+        // Each device is run with the SAME sign the robot code uses, so "ON" here turns it exactly the way TeleOp
+        // and autonomous do (the intake and transfer go "in" with negative power in the robot code).
+        addMotor("Front left drive", "frontLeftMotor", "Front left reversed", 0.5, MotorDirections.frontLeft(),
+                1, "wheel drives the robot FORWARD");
+        addMotor("Front right drive", "frontRightMotor", "Front right reversed", 0.5, MotorDirections.frontRight(),
+                1, "wheel drives the robot FORWARD");
+        addMotor("Back left drive", "backLeftMotor", "Back left reversed", 0.5, MotorDirections.backLeft(),
+                1, "wheel drives the robot FORWARD");
+        addMotor("Back right drive", "backRightMotor", "Back right reversed", 0.5, MotorDirections.backRight(),
+                1, "wheel drives the robot FORWARD");
+        addMotor("Intake roller", "intake", "Intake reversed", Intake.INTAKE_POWER, MotorDirections.intake(),
+                Math.signum(Intake.INTAKE_IN), "pulls balls IN");
+        addMotor("Transfer", "transfer", "Transfer reversed", 0.5, MotorDirections.transfer(),
+                Math.signum(Intake.TRANSFER_VELOCITY), "moves balls TOWARD the shooter");
 
         Device windmill = new Device("Windmill (servo)", "Windmill reversed", Intake.WINDMILL_FEED_POWER);
+        windmill.meaning = "FEEDS balls into the shooter (while intaking TeleOp runs it backwards at 80%)";
         try {
             windmill.hw = Intake.findWindmill(hardwareMap);
             windmill.hw.setDirection(MotorDirections.windmill());
@@ -80,7 +92,8 @@ public class TeleOp_IndividualMotorToggle extends OpMode {
         }
         devices.add(windmill);
 
-        addMotor("Shooter flywheel", "shooter", "Shooter reversed", 0.5, MotorDirections.shooter());
+        addMotor("Shooter flywheel", "shooter", "Shooter reversed", 0.5, MotorDirections.shooter(),
+                1, "spins the way that SHOOTS balls out");
 
 
         telemetry.addLine("Motor / Servo Tester ready. Press Play.");
@@ -88,8 +101,10 @@ public class TeleOp_IndividualMotorToggle extends OpMode {
     }
 
     private void addMotor(String name, String configName, String settingLabel, double power,
-                          DcMotorSimple.Direction direction) {
+                          DcMotorSimple.Direction direction, double robotSign, String meaning) {
         Device d = new Device(name, settingLabel, power);
+        d.powerScale = robotSign;
+        d.meaning = meaning;
         try {
             DcMotorEx m = hardwareMap.get(DcMotorEx.class, configName);
             m.setDirection(direction);
@@ -140,6 +155,9 @@ public class TeleOp_IndividualMotorToggle extends OpMode {
                     d.hw.getDirection() == DcMotorSimple.Direction.REVERSE ? "REVERSE" : "FORWARD");
             if (d.encoder != null) line += String.format(Locale.US, "  %.0f t/s", d.encoder.getVelocity());
             telemetry.addLine(line);
+        }
+        if (!cur.meaning.isEmpty()) {
+            telemetry.addLine("ON should: " + cur.meaning + ". If not, press B (it changes TeleOp too).");
         }
         if (!message.isEmpty()) telemetry.addLine(message);
         telemetry.setMsTransmissionInterval(50);
