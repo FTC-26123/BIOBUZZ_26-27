@@ -130,7 +130,8 @@ public abstract class TeleOp_BaseCodeOneController extends OpMode {
         telemetry.addData("Shot preset (Dpad Up next, Dpad Down prev, B/A +/-" + (int) Shooter.TRIM_STEP
                 + ", X clear)", shooter.getPresetText());
         telemetry.addData("Flywheel", "%.0f of %.0f ticks/s  %s", shooter.getLastSpeed(),
-                shooter.getTargetLaunchPower(), shooter.isReady() ? "READY" : shooter.isRunning() ? "..." : "off");
+                shooter.getTargetLaunchPower(), Shooter.isUntuned() ? "NOT TUNED (fires anyway)"
+                        : shooter.isReady() ? "READY" : shooter.isRunning() ? "..." : "off");
         if (intake.isJammed()) telemetry.addLine("!! FEED JAMMED - eject with Back, then fire again !!");
         autoShot.addTelemetry(telemetry);
         turretAim.addTelemetry(telemetry);

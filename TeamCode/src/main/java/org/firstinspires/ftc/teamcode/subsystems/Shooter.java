@@ -531,6 +531,7 @@ public class Shooter {
         telemetry.addData("Target (t/s)", "%.0f", getTargetLaunchPower());
         telemetry.addData("Velocity (t/s)", "%.0f", velocity);
         telemetry.addData("Power", "%.3f", lastPower);
+        if (isUntuned()) telemetry.addLine("Shooter NOT TUNED: fire feeds right away (run Shooter Tune)");
         telemetry.addData("Flywheel control", boosting ? "Bang-bang (full power)"
                 : VOLTAGE_COMPENSATION ? "PIDF + voltage comp" : "PIDF");
         telemetry.addData("Battery (V)", "%.2f", getBatteryVoltage());
@@ -710,9 +711,20 @@ public class Shooter {
      *                battery sagged), speed > target + PAUSE_ABOVE_TARGET, or the driver changed the target and the
      *                speed is not inside the new window yet.
      */
+    /** True when no flywheel gains are set (all 0): the speed cannot be held, so the speed gate is skipped. */
+    public static boolean isUntuned() { return kS == 0 && kF == 0 && kP == 0 && kI == 0 && kD == 0; }
+
     private void handleAutoShooting() {
         double target = controlTarget();
         double speed = velocity;
+
+        if (isUntuned()) {
+            // No PID values yet: holding fire feeds straight away (no speed window), still respecting the aim gates.
+            shooterStatus = feedPermit ? SHOOTING : STARTING;
+            gateTarget = target;
+            advanceFeed(feedPermit);
+            return;
+        }
 
         boolean inWindow = speed >= target - RESUME_BELOW_TARGET && speed <= target + RESUME_ABOVE_TARGET;
         // A changed target (preset or trim) must be re-earned: never feed at the old speed.
