@@ -5,6 +5,7 @@ import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
 import org.firstinspires.ftc.teamcode.subsystems.FlowerArm;
+import org.firstinspires.ftc.teamcode.subsystems.Leds;
 import org.firstinspires.ftc.teamcode.subsystems.RobotSettings;
 
 import java.util.Locale;
@@ -28,6 +29,7 @@ public class TeleOp_FlowerRampTune extends OpMode {
     private static final double REPEAT_DELAY = 0.4, REPEAT_EVERY = 0.06;
 
     private final FlowerArm ramp = new FlowerArm();
+    private final Leds leds = new Leds();
     private int selected;
     private String message = "";
     private final ElapsedTime repeat = new ElapsedTime();
@@ -38,6 +40,7 @@ public class TeleOp_FlowerRampTune extends OpMode {
     public void init() {
         RobotSettings.ensureLoaded();
         ramp.init(hardwareMap);
+        leds.init(hardwareMap);
     }
 
     @Override
@@ -91,6 +94,9 @@ public class TeleOp_FlowerRampTune extends OpMode {
     }
 
     private void show() {
+        // LEDs: RED no servo, YELLOW moving, GREEN at UP or DOWN.
+        boolean settled = ramp.getState() == FlowerArm.State.UP || ramp.getState() == FlowerArm.State.DOWN;
+        leds.show(Leds.pick(!ramp.isAvailable(), settled, ramp.isMoving()));
         telemetry.addLine("A: switch UP/DOWN | D-pad up/down: pick | right/left: +/-1 (hold = keep going)");
         if (!ramp.isAvailable()) {
             telemetry.addData("Ramp", ramp.getStatus());

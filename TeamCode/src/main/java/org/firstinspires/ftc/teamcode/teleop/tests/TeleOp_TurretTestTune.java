@@ -6,6 +6,7 @@ import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
 import org.firstinspires.ftc.teamcode.pedro.Constants;
+import org.firstinspires.ftc.teamcode.subsystems.Leds;
 import org.firstinspires.ftc.teamcode.subsystems.Limelight;
 import org.firstinspires.ftc.teamcode.subsystems.MotorDirections;
 import org.firstinspires.ftc.teamcode.subsystems.RobotSettings;
@@ -51,6 +52,7 @@ public final class TeleOp_TurretTestTune extends OpMode {
     private Turret turret;
     private Follower follower;
     private final Limelight camera = new Limelight();
+    private final Leds leds = new Leds();
     private boolean cameraReady, tracking, tuneScreen;
     private boolean blue = ShotConfig.DEFAULT_ALLIANCE_BLUE;
     private int selected;
@@ -69,6 +71,7 @@ public final class TeleOp_TurretTestTune extends OpMode {
             follower = null;   // tracking needs odometry; turning and tuning still work
         }
         cameraReady = camera.initSafely(hardwareMap, ShotConfig.APRILTAG_PIPELINE);
+        leds.init(hardwareMap);
     }
 
     private void buildTurret() {
@@ -228,6 +231,12 @@ public final class TeleOp_TurretTestTune extends OpMode {
     }
 
     private void show() {
+        // LEDs: RED fault / dead zone / auto-tune failed, YELLOW moving or tuning, GREEN still and on target.
+        boolean problem = turret == null || turret.isFaulted() || turret.isOutOfReach()
+                || turret.autoTuneText().startsWith("FAILED");
+        boolean moving = turret != null && (turret.isBusy() || Math.abs(turret.getSpeedDegreesPerSecond()) > 5
+                || tracking && !turret.isAimed());
+        leds.show(Leds.pick(problem, !moving, moving));
         if (setupError != null) {
             telemetry.addData("Setup", setupError);
             return;

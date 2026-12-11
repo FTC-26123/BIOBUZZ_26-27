@@ -419,6 +419,7 @@ public final class Turret {
             return;
         }
         double now = nowSec();
+        outOfReach = false;
         startManual(now);
         double dt = Math.max(0, Math.min(0.1, now - lastManualTime));
         lastManualTime = now;
@@ -471,6 +472,8 @@ public final class Turret {
             return;
         }
         manualActive = false;
+        outOfReach = !TurretMath.reachable(Math.toRadians(degrees), Math.toRadians(minDegrees()),
+                Math.toRadians(maxDegrees()));
         driveTo(shortestLegal(degrees), 0);
         status = travelLimited ? "Swinging the long way round" : "Holding angle";
     }
@@ -565,14 +568,20 @@ public final class Turret {
             double trimLimit = Math.toRadians(2);
             bearing += Math.max(-trimLimit, Math.min(trimLimit, residual * 0.35));
         }
-        double target = shortestLegal(Math.toDegrees(bearing - heading));
-        driveTo(target, targetRate(target, now));
-        status = travelLimited ? "Swinging the long way round" : visible && visionTrim
+        double direction = Math.toDegrees(bearing - heading);
+        // Dead zone (limits add up to less than a full turn): it waits at the nearer limit, but is NOT aimed.
+        outOfReach = !TurretMath.reachable(Math.toRadians(direction), Math.toRadians(minDegrees()),
+                Math.toRadians(maxDegrees()));
+        double target = shortestLegal(direction);
+        driveTo(target, outOfReach ? 0 : targetRate(target, now));
+        status = outOfReach ? "Target in the DEAD ZONE: waiting at the limit" : travelLimited
+                ? "Swinging the long way round" : visible && visionTrim
                 ? "Limelight + odometry, cell " + targeting.targetCell() : "Odometry only";
     }
 
     /** Slow sweep across +/- SEARCH_RANGE_DEG (inside the limits) until the camera finds our cell. */
     private void search(double now) {
+        outOfReach = false;
         double lo = Math.max(minDegrees(), -SEARCH_RANGE_DEG), hi = Math.min(maxDegrees(), SEARCH_RANGE_DEG);
         double angle = getAngleDegrees();
         if (!Double.isFinite(searchTarget)) {
@@ -612,15 +621,23 @@ public final class Turret {
 
     public boolean hasTarget() { return targeting.hasTarget(); }
 
+    /** Sweeping to find the cell (no target yet). */
+    public boolean isSearching() { return Double.isFinite(searchTarget); }
+
     public boolean isStableCell(int expectedFirstTag) { return targeting.isStableCell(expectedFirstTag, nowSec()); }
 
     public boolean isFreshLoweredCell(int cell) { return targeting.isFreshLoweredCell(cell, nowSec()); }
 
     public HiveMotion.State getHiveState() { return targeting.hiveState(nowSec()); }
 
-    /** Feeding gate: has a target, is on it, is settled, and nothing is wrong. */
+    /** The target is in the dead zone (out of reach between the limits): never counts as aimed. */
+    public boolean isOutOfReach() { return outOfReach; }
+
+    private boolean outOfReach;
+
+    /** Feeding gate: has a target, is on it (not in the dead zone), is settled, and nothing is wrong. */
     public boolean isAimed() {
-        return homed && !isFaulted() && !isBusy() && targeting.hasTarget() && Double.isFinite(targetDeg)
+        return homed && !isFaulted() && !isBusy() && !outOfReach && targeting.hasTarget() && Double.isFinite(targetDeg)
                 && !travelLimited && Math.abs(targetDeg - getAngleDegrees()) <= AIM_FIRE_TOLERANCE_DEGREES
                 && Math.abs(getSpeedDegreesPerSecond() - targetRate) < 60;
     }
@@ -738,8 +755,8 @@ public final class Turret {
 
     public double getSpeedDegreesPerSecond() { return Math.toDegrees(motor.getVelocity() / ticksPerRad()); }
 
-    /** True while swinging the long way round. */
-    public boolean isTravelLimited() { return travelLimited; }
+    /** True while swinging the long way round, or waiting at a limit because the target is in the dead zone. */
+    public boolean isTravelLimited() { return travelLimited || outOfReach; }
 
     public String getStatus() {
         String fault = safety.fault();
@@ -771,6 +788,7 @@ public final class Turret {
         lastErrorDeg = Double.NaN;
         lastTargetDeg = Double.NaN;
         searchTarget = Double.NaN;
+        outOfReach = false;
     }
 
     private static double nowSec() { return System.nanoTime() * 1e-9; }

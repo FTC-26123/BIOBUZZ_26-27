@@ -22,6 +22,18 @@ Autonomous: BIOBuzz Auto, and the Turret Two Tip autos (Red, Blue, Menu).
 `/sdcard/FIRST/biobuzz-settings.properties` on the Control Hub. It stays after STOP, after power-off and after
 re-uploading code. Every OpMode, autonomous included, reads the same file.
 
+## LED colours (the same in every OpMode)
+
+| LED | Means |
+| --- | --- |
+| **RED** | Problem: a fault, the turret target is in its dead zone, a jam, hardware missing, a test failed |
+| **YELLOW** | Working on it: spinning up, the turret turning or searching, tuning, moving |
+| **GREEN** | Ready: OK to shoot, on target, test passed, saved, all hardware found |
+| **WHITE flash** | Time: 30 s left (slow) / 10 s left (fast). Never hides RED. |
+| off | Idle |
+
+In the match TeleOp: GREEN = holding fire right now feeds a ball. During INIT: GREEN = everything found.
+
 ## 0. Robot configuration names
 
 In the Driver Station robot configuration, the names must be exactly:

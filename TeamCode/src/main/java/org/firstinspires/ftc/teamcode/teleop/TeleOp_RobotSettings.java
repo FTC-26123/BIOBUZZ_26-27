@@ -4,6 +4,7 @@ import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
+import org.firstinspires.ftc.teamcode.subsystems.Leds;
 import org.firstinspires.ftc.teamcode.subsystems.RobotSettings;
 import org.firstinspires.ftc.teamcode.subsystems.RobotSettings.Setting;
 import org.firstinspires.ftc.teamcode.subsystems.SettingsMenu;
@@ -67,6 +68,7 @@ public class TeleOp_RobotSettings extends OpMode {
     private static final double REPEAT_DELAY = 0.4, REPEAT_EVERY = 0.08;
 
     private final List<Setting> settings = new ArrayList<>();
+    private final Leds leds = new Leds();
     private final List<String> names = new ArrayList<>();
     private final List<String> sections = new ArrayList<>();
     private int selected;
@@ -93,6 +95,7 @@ public class TeleOp_RobotSettings extends OpMode {
             sections.add(section);
         }
         allMenu = new SettingsMenu(9);
+        leds.init(hardwareMap);
         message = RobotSettings.problem();
     }
 
@@ -103,6 +106,9 @@ public class TeleOp_RobotSettings extends OpMode {
     public void loop() { run(); }
 
     private void run() {
+        // LEDs: RED if the last save failed, otherwise GREEN.
+        leds.show(message.startsWith("NOT saved") || !RobotSettings.problem().isEmpty()
+                ? Leds.Signal.PROBLEM : Leds.Signal.READY);
         if (gamepad1.yWasPressed()) showAll = !showAll;
         if (showAll) {
             // SettingsMenu reads the raw buttons: use up these presses here so they do not act on the short list.

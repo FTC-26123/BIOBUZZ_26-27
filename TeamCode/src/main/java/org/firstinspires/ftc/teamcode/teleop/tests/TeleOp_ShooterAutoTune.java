@@ -5,6 +5,7 @@ import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
 import org.firstinspires.ftc.teamcode.subsystems.Intake;
+import org.firstinspires.ftc.teamcode.subsystems.Leds;
 import org.firstinspires.ftc.teamcode.subsystems.RobotSettings;
 import org.firstinspires.ftc.teamcode.subsystems.Shooter;
 
@@ -58,6 +59,7 @@ public class TeleOp_ShooterAutoTune extends OpMode {
 
     private final Shooter shooter = new Shooter();
     private final Intake intake = new Intake();
+    private final Leds leds = new Leds();
     private final ElapsedTime timer = new ElapsedTime(), backTimer = new ElapsedTime();
 
     private enum Phase { READY, CHECK, FEEDFORWARD, TRIAL_SETTLE, TRIAL_DIP, TRIAL_RECOVER, DONE, SAVED, FINE }
@@ -107,6 +109,7 @@ public class TeleOp_ShooterAutoTune extends OpMode {
         RobotSettings.ensureLoaded();
         intake.init(hardwareMap);
         shooter.init(hardwareMap, intake);
+        leds.init(hardwareMap);
         rememberOld();
         testSpeed = Shooter.LAUNCHING_POWERS[0];
     }
@@ -548,6 +551,12 @@ public class TeleOp_ShooterAutoTune extends OpMode {
 
     // ------------------------------------------------------------------ screen
     private void show() {
+        // LEDs: RED fail, YELLOW tuning / spinning up, GREEN pass, saved, or wheel at speed in fine tune.
+        boolean failed = !problems.isEmpty() || message.startsWith("FAIL");
+        boolean tuning = phase == Phase.CHECK || phase == Phase.FEEDFORWARD || phase == Phase.TRIAL_SETTLE
+                || phase == Phase.TRIAL_DIP || phase == Phase.TRIAL_RECOVER;
+        boolean good = phase == Phase.DONE || phase == Phase.SAVED || phase == Phase.FINE && shooter.isReady();
+        leds.show(Leds.pick(failed, good && !tuning, tuning || shooter.isRunning()));
         telemetry.addLine("=== SHOOTER AUTO TUNE (EASY) ===   B = stop");
         switch (phase) {
             case READY:

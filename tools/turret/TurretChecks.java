@@ -58,6 +58,10 @@ public final class TurretChecks {
         double then = TurretMath.closestInTravel(R(179), R(2), first, lo, hi);
         check(Math.signum(first) == Math.signum(then), "sticks with the chosen way round");
         check(Math.abs(D(TurretMath.wrapPastLimit(R(285), lo, hi)) + 75) < 1e-9, "wrap past limit 285 -> -75");
+        // Dead zone: limits 150 / 150 leave 150..210 (= -210..-150) out of reach.
+        check(!TurretMath.reachable(R(180), R(-150), R(150)), "180 is in the dead zone of +/-150 limits");
+        check(TurretMath.reachable(R(140), R(-150), R(150)), "140 is reachable with +/-150 limits");
+        check(TurretMath.reachable(R(180), lo, hi), "no dead zone with +/-270 limits");
         check(TurretMath.guardPower(0.5, 270, 0, -270, 270, 20, 0.5) == 0, "no outward power at the limit");
         check(TurretMath.guardPower(-0.5, 275, 0, -270, 270, 20, 0.5) == -0.5, "inward power allowed past it");
         check(TurretMath.guardPower(0.5, 260, 200, -270, 270, 20, 0.5) == 0, "brakes early when too fast to stop");

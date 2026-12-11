@@ -12,6 +12,7 @@ import com.qualcomm.robotcore.util.ElapsedTime;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 
 import org.firstinspires.ftc.teamcode.subsystems.InSimulator;
+import org.firstinspires.ftc.teamcode.subsystems.Leds;
 import org.firstinspires.ftc.teamcode.subsystems.Limelight;
 import org.firstinspires.ftc.teamcode.subsystems.ShotConfig;
 import org.firstinspires.ftc.teamcode.subsystems.Turret;
@@ -99,6 +100,8 @@ public abstract class TurretTwoTipAuto extends OpMode {
     private BulkReads.FrameCache bulkFrame;
     private final FlowerArm flowerArm = new FlowerArm();
     private final Limelight camera = new Limelight();
+    /** LEDs: INIT green/red (ready / setup problem); running yellow, shooting green; parked green, aborted red. */
+    private final Leds leds = new Leds();
     private Turret turret;
     private String setupError;
     private Follower follower;
@@ -240,6 +243,7 @@ public abstract class TurretTwoTipAuto extends OpMode {
         intake.init(hardwareMap);
         shooter.init(hardwareMap, intake);
         flowerArm.init(hardwareMap, true);
+        leds.init(hardwareMap);
         ready = true;
         DcMotorEx turretMotor = hardwareMap.tryGet(DcMotorEx.class, "turret");
         if (turretMotor != null) turret = new Turret(hardwareMap);
@@ -271,6 +275,7 @@ public abstract class TurretTwoTipAuto extends OpMode {
         if (setupError == null && turret != null && gamepad1.y && !zeroButton)
             turret.setForwardZero();
         zeroButton = gamepad1.y;
+        leds.show(setupError == null && follower != null ? Leds.Signal.READY : Leds.Signal.PROBLEM);
         report();
     }
 
@@ -917,6 +922,7 @@ public abstract class TurretTwoTipAuto extends OpMode {
         if (turret != null)
             turret.tick();   // limit switches: homing, re-zero, never push into a switch; stale-power watchdog
         if (state == State.DONE) return;
+        leds.show(state == State.SHOOT ? Leds.Signal.READY : Leds.Signal.WORKING, clock.seconds(), 30);
         flowerArm.update();
         if (flowerArm.isFaulted()) {
             finish("Flower arm fault: " + flowerArm.getStatus());
@@ -1273,6 +1279,7 @@ public abstract class TurretTwoTipAuto extends OpMode {
             abortDetails = "state=" + state + ", curve=" + (leg + 1) + ", pose=" + follower.pose() + ", velocity=" + shooter.getCurrentSpeed() + ", " + targetErrors();
         result = why;
         state = State.DONE;
+        leds.show("Parked".equals(why) ? Leds.Signal.READY : Leds.Signal.PROBLEM);
         stop();
         report();
     }

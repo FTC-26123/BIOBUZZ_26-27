@@ -75,7 +75,10 @@ public abstract class TeleOp_BaseCode extends OpMode {
     public void init_loop() {
         if (bulkFrame != null) bulkFrame.beginFrame();
         autoShot.selectAlliance(gamepad1, telemetry);
-        leds.showInit(autoShot, TeleOpRuntime.seconds());
+        // GREEN = everything found, RED = something missing (camera switched on but not found, no turret).
+        boolean allFound = (!org.firstinspires.ftc.teamcode.subsystems.ShotConfig.AUTO_SHOT_ENABLED
+                || autoShot.isActive()) && !turretAim.hardwareMissing();
+        leds.show(allFound ? Leds.Signal.READY : Leds.Signal.PROBLEM);
         leds.addTelemetry(telemetry);
         telemetry.addData("Turret", turretAim.initText());
         telemetry.update();
@@ -127,7 +130,12 @@ public abstract class TeleOp_BaseCode extends OpMode {
         handleManualShootingControl(gamepad2);
         handleShooterSpeedControl(gamepad2);
         shooter.update();
-        leds.showTeleOp(autoShot, shooter, intake, aim, TeleOpRuntime.seconds());
+        // LEDs: RED problem (turret fault / dead zone, jam), GREEN ready to shoot, YELLOW getting there.
+        boolean ledProblem = intake.isJammed() || turretAim.problem();
+        boolean ledReady = shooter.isRunning() && (Shooter.isUntuned() || shooter.isReady())
+                && turretAim.feedAllowed() && shooter.feedWaitReason().isEmpty();
+        boolean ledWorking = shooter.isRunning() || turretAim.working() || flowerRamp.isMoving();
+        leds.show(Leds.pick(ledProblem, ledReady, ledWorking), TeleOpRuntime.seconds(), MatchTime.TELEOP_SEC);
 
         // ---------------- Telemetry Status Output ----------------
         telemetry.addData("Robot Speed Multiplier G1 Dpad Right", driveTrain.getSpeedMultiplier());

@@ -5,6 +5,7 @@ import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
+import org.firstinspires.ftc.teamcode.subsystems.Leds;
 import org.firstinspires.ftc.teamcode.subsystems.Limelight;
 import org.firstinspires.ftc.teamcode.subsystems.LimelightMount;
 import org.firstinspires.ftc.teamcode.subsystems.RobotSettings;
@@ -38,6 +39,7 @@ public class TeleOp_LimelightCheck extends OpMode {
     private static final double WINDOW_SEC = 2.0;
 
     private final Limelight limelight = new Limelight();
+    private final Leds leds = new Leds();
     private final TargetTracker tracker = new TargetTracker();
     private final ElapsedTime clock = new ElapsedTime();
     private final Deque<double[]> window = new ArrayDeque<>();   // {time, seen 0/1, distance, aim error}
@@ -52,6 +54,7 @@ public class TeleOp_LimelightCheck extends OpMode {
     public void init() {
         RobotSettings.ensureLoaded();
         cameraReady = limelight.initSafely(hardwareMap, ShotConfig.APRILTAG_PIPELINE);
+        leds.init(hardwareMap);
         if (cameraReady) limelight.start();
     }
 
@@ -71,6 +74,7 @@ public class TeleOp_LimelightCheck extends OpMode {
 
         telemetry.addLine("=== LIMELIGHT CHECK ===  X blue / B red | D-pad: tape distance");
         if (!cameraReady) {
+            leds.show(Leds.Signal.PROBLEM);
             telemetry.addLine("FAIL: no Limelight. Check the robot configuration name \"limelight\" and the cable.");
             return;
         }
@@ -94,7 +98,11 @@ public class TeleOp_LimelightCheck extends OpMode {
         if (seen) showTarget();
         else telemetry.addLine("No tag of ours in view. Point the camera at one of our cells.");
         addToWindow(now, seen);
-        showStability();
+        boolean steady = showStability();
+        // LEDs: RED tags disagree (camera numbers wrong), YELLOW no tag of ours / not steady yet, GREEN all good.
+        double spread = tracker.getCentreSpreadInches();
+        boolean bad = seen && tracker.getTagIds().length >= 2 && spread > 3;
+        leds.show(Leds.pick(bad, seen && steady && !(spread > 1.5), true));
 
         telemetry.addLine();
         telemetry.addData("Mount", "pitch %.1f deg  height %.2f in  forward %.2f in  right %.2f in",
@@ -144,7 +152,8 @@ public class TeleOp_LimelightCheck extends OpMode {
         while (!window.isEmpty() && window.peekFirst()[0] < now - WINDOW_SEC) window.removeFirst();
     }
 
-    private void showStability() {
+    /** @return true when the last 2 s were steady. */
+    private boolean showStability() {
         int n = 0, seen = 0, dn = 0;
         double ds = 0, dss = 0, as = 0, ass = 0;
         for (double[] w : window) {
@@ -160,13 +169,14 @@ public class TeleOp_LimelightCheck extends OpMode {
                 }
             }
         }
-        if (n == 0) return;
+        if (n == 0) return false;
         double seenPct = 100.0 * seen / n;
         double dStd = dn > 1 ? Math.sqrt(Math.max(0, dss / dn - (ds / dn) * (ds / dn))) : 0;
         double aStd = dn > 1 ? Math.sqrt(Math.max(0, ass / dn - (as / dn) * (as / dn))) : 0;
         boolean good = seenPct >= 90 && dStd <= 1 && aStd <= 0.5;
         telemetry.addData("Last 2 s", "seen %.0f%%  distance +/-%.2f in  aim +/-%.2f deg  %s", seenPct, dStd, aStd,
                 dn < 2 ? "" : good ? "STEADY" : "JUMPY: hold still, check lighting and tag damage");
+        return dn >= 2 && good;
     }
 
     @Override

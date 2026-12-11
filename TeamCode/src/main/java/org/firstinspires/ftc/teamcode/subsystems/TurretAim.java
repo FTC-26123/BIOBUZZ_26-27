@@ -84,6 +84,18 @@ public final class TurretAim {
         }
     }
 
+    /** LED red: the turret is faulted, or the target is in its dead zone. */
+    public boolean problem() { return turret != null && (turret.isFaulted() || turret.isOutOfReach()); }
+
+    /** LED yellow: searching for the cell, or turning onto it. */
+    public boolean working() {
+        return turret != null && !turret.isFaulted() && (turret.isSearching() || turret.isBusy()
+                || turret.hasTarget() && !turret.isAimed());
+    }
+
+    /** No turret motor in the configuration, or it could not start. */
+    public boolean hardwareMissing() { return turret == null; }
+
     /** False only when "Fire only when aimed" is on, the turret has a target, and it is not on it yet. */
     public boolean feedAllowed() {
         // A faulted turret is off: never let it block shooting (the driver aims with the robot instead).

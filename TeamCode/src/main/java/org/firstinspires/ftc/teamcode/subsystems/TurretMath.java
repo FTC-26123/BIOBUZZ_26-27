@@ -46,6 +46,16 @@ public final class TurretMath {
         return best;
     }
 
+    /** True if some angle equal to {@code direction} (mod 360) lies inside [lo, hi]; false = in the dead zone. */
+    public static boolean reachable(double direction, double lo, double hi) {
+        if (!Double.isFinite(direction)) return false;
+        for (int k = -3; k <= 3; k++) {
+            double candidate = direction + k * 2 * Math.PI;
+            if (candidate >= lo && candidate <= hi) return true;
+        }
+        return false;
+    }
+
     /** A target pushed past a limit becomes the same direction one turn back (290 -> -70 style), kept inside. */
     public static double wrapPastLimit(double angle, double lo, double hi) {
         if (angle > hi) angle -= 2 * Math.PI;

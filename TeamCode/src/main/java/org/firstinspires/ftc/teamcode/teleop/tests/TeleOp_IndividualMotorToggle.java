@@ -7,6 +7,7 @@ import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
 
 import org.firstinspires.ftc.teamcode.subsystems.Intake;
+import org.firstinspires.ftc.teamcode.subsystems.Leds;
 import org.firstinspires.ftc.teamcode.subsystems.MotorDirections;
 import org.firstinspires.ftc.teamcode.subsystems.RobotSettings;
 
@@ -58,6 +59,7 @@ public class TeleOp_IndividualMotorToggle extends OpMode {
     }
 
     private final List<Device> devices = new ArrayList<>();
+    private final Leds leds = new Leds();
     private int selected = 0;
     private int stepIndex = 1;
     private String message = "";
@@ -65,6 +67,7 @@ public class TeleOp_IndividualMotorToggle extends OpMode {
     @Override
     public void init() {
         RobotSettings.ensureLoaded();
+        leds.init(hardwareMap);
         devices.clear();
         // Each device is run with the SAME sign the robot code uses, so "ON" here turns it exactly the way TeleOp
         // and autonomous do (the intake and transfer go "in" with negative power in the robot code).
@@ -136,9 +139,13 @@ public class TeleOp_IndividualMotorToggle extends OpMode {
             message = "Everything off";
         }
 
+        boolean anyOn = false;
         for (Device d : devices) {
             if (d.hw != null) d.hw.setPower(d.on ? d.power * d.powerScale : 0.0);
+            anyOn |= d.hw != null && d.on;
         }
+        // LEDs: RED the selected device is not in the configuration, YELLOW something is running, else off.
+        leds.show(Leds.pick(cur.hw == null, false, anyOn));
 
         telemetry.addLine("UP/DOWN pick | A on/off | RIGHT/LEFT power | X step | B flip dir | Y all off");
         telemetry.addData("Step", "%.2f", STEPS[stepIndex]);
