@@ -13,6 +13,7 @@ Do the sections in order the first time. After that, use the pre-match checklist
 | Limelight Check | Setup | Prove the camera reads our tags, centre and distance correctly |
 | Shooter Tune (EASY + fine tune) | Setup | Robot tunes the flywheel by itself, then you fine tune |
 | Robot Settings | Setup | Short list of the settings you change most; "all settings" behind Y |
+| Flower Ramp Tune | Setup | A switches the ramp up/down; d-pad sets the Up/Down angle 1 degree at a time and the speed (saved). Match TeleOp: G2 A (one controller: G1 d-pad left) |
 | Motor / Servo Tester | Setup | Run each motor and the windmill servo on its own; B flips and saves its direction (turret: use Turret Test + Tune) |
 
 Autonomous: BIOBuzz Auto, and the Turret Two Tip autos (Red, Blue, Menu).

@@ -1,241 +1,155 @@
 package org.firstinspires.ftc.teamcode.subsystems;
 
-import com.qualcomm.robotcore.hardware.CRServo;
 import com.qualcomm.robotcore.hardware.HardwareMap;
-import com.qualcomm.robotcore.hardware.TouchSensor;
+import com.qualcomm.robotcore.hardware.Servo;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
 import org.firstinspires.ftc.robotcore.external.Telemetry;
 
+import java.util.Locale;
+
 /**
- * The flower arm (the ramp): swings DOWN so driving into a flower bed lets the balls come out, and back UP for
- * normal driving.
+ * The flower ramp: a regular (position) servo named {@link #SERVO_NAME} ("flowerArm") that swings the ramp DOWN to
+ * let balls out of a flower bed and back UP for normal driving.
  *
- * <p>HARDWARE
  * <ul>
- *   <li>A CONTINUOUS rotation servo named {@link #SERVO_NAME} ("flowerArm"): it has no positions, only a speed, so
- *       the arm is driven until it hits a limit switch.</li>
- *   <li>Two REV Touch Sensors (digital ports): {@link #TOUCH_UP} ("touchUp") is pressed when the arm is fully UP,
- *       {@link #TOUCH_DOWN} ("touchDown") when it is fully DOWN.</li>
+ *   <li>UP and DOWN are servo angles in degrees ({@link #UP_DEG}, {@link #DOWN_DEG}), set one degree at a time in
+ *       the "Flower Ramp Tune" OpMode and saved in Robot Settings > Flower ramp.</li>
+ *   <li>It moves SLOWLY: the commanded angle steps toward the target at {@link #SPEED_DEG_PER_SEC}, so
+ *       {@link #update()} must be called every loop.</li>
+ *   <li>A position servo cannot report where it is. Before the first command nothing is sent (the servo stays
+ *       limp, no jump at INIT). The first move assumes the ramp starts at the OTHER end (normally UP) and moves
+ *       slowly from there; if it was somewhere else it first jumps to that end.</li>
  * </ul>
- *
- * <p>SAFETY RULES (all in {@link #update()}, which MUST be called every loop while the arm can move):
- * <ul>
- *   <li>Moving up stops the moment touchUp is pressed; moving down stops the moment touchDown is pressed.</li>
- *   <li>It never drives further into a switch that is already pressed (also in manual/jog mode).</li>
- *   <li>Moving up but touchDown gets pressed (or the other way round) = the direction is reversed: stop, FAULT.</li>
- *   <li>Both switches pressed at once = wiring/sensor fault: stop, FAULT.</li>
- *   <li>A move that has not reached its switch after {@link #MAX_TRAVEL_SEC} stops: FAULT (jammed, switch missed).</li>
- *   <li>Resting UP and the arm sags off touchUp (gravity, a knock): it is driven back up onto the switch.</li>
- * </ul>
- * A FAULT stops the servo and stays until the next up()/down() command. Without {@link #ENABLED} or an explicit
- * required-arm instance, the arm stays off. Missing hardware always prevents arm movement; the OpMode decides
- * whether its route can run without the ramp.
- * Test and tune it with the "Flower Arm Test" OpMode (setup step 8).
  */
 public class FlowerArm {
-    /** MASTER SWITCH (Robot Settings > Flower arm > Enabled). Simulator: always on. */
-    public static boolean ENABLED = false || InSimulator.YES;
-    public static final String SERVO_NAME = "flowerArm", TOUCH_UP = "touchUp", TOUCH_DOWN = "touchDown";
+    /** Kept so older code compiles: the ramp is used whenever the servo is in the robot configuration. */
+    public static boolean ENABLED = true;
+    public static final String SERVO_NAME = "flowerArm";
 
-    /** +1 or -1: which servo direction moves the arm UP. Flip it in the test OpMode if "up" goes down. */
+    /** Servo angle (degrees) for UP and DOWN. Robot Settings > Flower ramp. */
+    public static double UP_DEG = 0, DOWN_DEG = 90;
+    /** How far the servo turns from position 0 to 1 (degrees): 300 for most goBILDA servos, 355 for Axon. */
+    public static double SERVO_RANGE_DEG = 300;
+    /** How fast the ramp moves, degrees per second. Robot Settings > Flower ramp (or Flower Ramp Tune). */
+    public static double SPEED_DEG_PER_SEC = 60;
+    /** Kept so older code compiles (the servo direction is set by the two angles). */
     public static double DIRECTION = 1;
-    /**
-     * HARD SPEED LIMIT: the servo is never driven faster than this (0..1), whatever the settings say. 1.0 = Robot
-     * Settings may run it at full speed; the touch sensors still stop it at each end.
-     */
-    public static final double MAX_SAFE_POWER = 1.0;
-    /** Servo speed (0..MAX_SAFE_POWER) going up and going down. Slow on purpose; down is helped by gravity. */
-    public static double UP_POWER = 0.35;
-    public static double DOWN_POWER = 0.25;
-    /** Soft start: the speed builds up from 0 over this many seconds at the start of every move (no jerk). */
-    public static double RAMP_UP_SEC = 0.3;
-    /** A move that has not hit its switch after this many seconds is stopped (fault). Measure with the test OpMode. */
-    public static double MAX_TRAVEL_SEC = 5.0;   // keeps going until its switch, at most 5 s
-    /**
-     * While resting on a switch, keep pushing gently into it at this power (0 = off). Only if the arm sags off a
-     * switch on its own; most arms do not need it.
-     */
-    public static double HOLD_POWER = 0.0;
-    /** Resting UP, off touchUp for this long = drive it back up. */
-    public static double RESEAT_SEC = 0.25;
+    /** Longest a move takes, seconds (worked out from the angles and speed, plus a margin). */
+    public static double MAX_TRAVEL_SEC = 3;
 
-    public enum State { UNKNOWN, MOVING_UP, UP, MOVING_DOWN, DOWN, STOPPED, MANUAL, FAULT }
+    public enum State { UNKNOWN, MOVING_UP, UP, MOVING_DOWN, DOWN, STOPPED }
 
-    private CRServo servo;
-    private TouchSensor touchUp, touchDown;
+    private Servo servo;
     private String problem = "";
     private State state = State.UNKNOWN;
-    private String fault = "";
-    private final ElapsedTime moveTimer = new ElapsedTime(), offUpTimer = new ElapsedTime();
-    private boolean offUp = false;
-    private boolean wantDown = false;   // last command
-    private double lastMoveSec = Double.NaN;
+    private boolean wantDown;
+    private double commandedDeg = Double.NaN, targetDeg = Double.NaN;
+    private final ElapsedTime clock = new ElapsedTime();
+    private double lastUpdate = Double.NaN;
 
-    /** Finds the servo and switches. Does NOT move the arm. */
-    public void init(HardwareMap hardwareMap) {
-        init(hardwareMap, false);
-    }
+    public void init(HardwareMap hardwareMap) { init(hardwareMap, false); }
 
-    /**
-     * Allows an OpMode whose route requires the ramp to enable its own arm instance.
-     * Keeps saved settings unchanged and still requires the servo and both switches.
-     */
+    /** Finds the servo. Does NOT move it. ({@code requiredForThisOpMode} is kept so older code compiles.) */
     public void init(HardwareMap hardwareMap, boolean requiredForThisOpMode) {
         RobotSettings.ensureLoaded();
-        servo = null;
-        touchUp = touchDown = null;
+        servo = hardwareMap.tryGet(Servo.class, SERVO_NAME);
+        problem = servo == null ? "servo \"" + SERVO_NAME + "\" not in the configuration" : "";
         state = State.UNKNOWN;
-        fault = "";
         wantDown = false;
-        try { touchUp = hardwareMap.tryGet(TouchSensor.class, TOUCH_UP); } catch (RuntimeException e) { touchUp = null; }
-        try { touchDown = hardwareMap.tryGet(TouchSensor.class, TOUCH_DOWN); } catch (RuntimeException e) { touchDown = null; }
-        if (!ENABLED && !requiredForThisOpMode) { problem = "OFF (Robot Settings > Flower arm > Enabled)"; return; }
-        try { servo = hardwareMap.tryGet(CRServo.class, SERVO_NAME); } catch (RuntimeException e) { servo = null; }
-        if (servo == null) problem = "continuous servo \"" + SERVO_NAME + "\" not in the configuration";
-        else if (touchUp == null) problem = "touch sensor \"" + TOUCH_UP + "\" not in the configuration";
-        else if (touchDown == null) problem = "touch sensor \"" + TOUCH_DOWN + "\" not in the configuration";
-        else problem = "";
-        if (!problem.isEmpty()) servo = null;   // never drive without both switches
-        else servo.setPower(0);
-        if (servo != null) state = upPressed() ? State.UP : downPressed() ? State.DOWN : State.UNKNOWN;
+        commandedDeg = targetDeg = Double.NaN;
+        lastUpdate = Double.NaN;
+        refreshTravelTime();
     }
 
-    /** @return true when the arm can move: switched on, servo and both switches found. */
     public boolean isAvailable() { return servo != null; }
 
-    /** Drive up until touchUp. */
     public void up() { command(false); }
 
-    /** Drive down until touchDown. */
     public void down() { command(true); }
 
+    /** One button: up if it is down (or going down), down otherwise. */
     public void toggle() { command(!wantDown); }
 
     private void command(boolean down) {
         wantDown = down;
         if (servo == null) return;
-        fault = "";
-        if (down ? downPressed() : upPressed()) { stopAt(down ? State.DOWN : State.UP); return; }
-        state = down ? State.MOVING_DOWN : State.MOVING_UP;
-        moveTimer.reset();
+        if (!Double.isFinite(commandedDeg)) commandedDeg = down ? UP_DEG : DOWN_DEG;   // assume the other end
+        targetDeg = down ? DOWN_DEG : UP_DEG;
+        if (commandedDeg == targetDeg) state = down ? State.DOWN : State.UP;   // already there
+        else state = down ? State.MOVING_DOWN : State.MOVING_UP;
+        lastUpdate = clock.seconds();
     }
 
-    /** Stop where it is. */
+    /** Freezes the ramp where it is. */
     public void stop() {
-        if (servo != null) servo.setPower(0);
-        if (state == State.MOVING_UP || state == State.MOVING_DOWN || state == State.MANUAL) state = State.STOPPED;
+        if (!Double.isFinite(commandedDeg)) return;
+        targetDeg = commandedDeg;
+        if (state == State.MOVING_UP || state == State.MOVING_DOWN) state = State.STOPPED;
     }
 
-    /**
-     * Manual drive for testing: + = up, - = down, at most the set powers. Never pushes into a pressed switch.
-     * Call every loop; 0 stops.
-     */
-    public void manual(double power) {
-        if (servo == null) return;
-        fault = "";
-        if (power > 0 && upPressed() || power < 0 && downPressed()) power = 0;
-        double upMax = Math.min(UP_POWER, MAX_SAFE_POWER), downMax = Math.min(DOWN_POWER, MAX_SAFE_POWER);
-        power = Math.max(-downMax, Math.min(upMax, power));
-        servo.setPower(DIRECTION * power);
-        state = power == 0 ? (upPressed() ? State.UP : downPressed() ? State.DOWN : State.STOPPED) : State.MANUAL;
+    /** Tune OpMode: the UP or DOWN angle changed; if the ramp is at (or going to) that end, follow it now. */
+    public void anglesChanged() {
+        refreshTravelTime();
+        if (!Double.isFinite(targetDeg) || state == State.STOPPED || state == State.UNKNOWN) return;
+        targetDeg = wantDown ? DOWN_DEG : UP_DEG;
+        if (state == State.UP || state == State.DOWN) state = wantDown ? State.MOVING_DOWN : State.MOVING_UP;
     }
 
-    /** THE SAFETY LOOP. Call every loop (TeleOp and autonomous, also after the program's own work is done). */
+    /** Call every loop: steps the servo toward its target at {@link #SPEED_DEG_PER_SEC}. */
     public void update() {
-        if (servo == null || state == State.MANUAL) return;
-        boolean up = upPressed(), down = downPressed();
-        if (up && down) { faultStop("BOTH touch sensors pressed - check the wiring / sensors"); return; }
-        switch (state) {
-            case MOVING_UP:
-                if (up) { lastMoveSec = moveTimer.seconds(); stopAt(State.UP); }
-                else if (down && moveTimer.seconds() > 2.0)
-                    faultStop("going UP but touchDown is pressed - DIRECTION is reversed?");
-                else if (moveTimer.seconds() > MAX_TRAVEL_SEC) faultStop("did not reach touchUp in " + MAX_TRAVEL_SEC + " s");
-                else servo.setPower(DIRECTION * movingPower(UP_POWER));
-                break;
-            case MOVING_DOWN:
-                if (down) { lastMoveSec = moveTimer.seconds(); stopAt(State.DOWN); }
-                else if (up && moveTimer.seconds() > 2.0)
-                    faultStop("going DOWN but touchUp is pressed - DIRECTION is reversed?");
-                else if (moveTimer.seconds() > MAX_TRAVEL_SEC) faultStop("did not reach touchDown in " + MAX_TRAVEL_SEC + " s");
-                else servo.setPower(-DIRECTION * movingPower(DOWN_POWER));
-                break;
-            case UP:
-                if (up) { offUp = false; servo.setPower(DIRECTION * Math.min(HOLD_POWER, MAX_SAFE_POWER)); }
-                else {
-                    if (!offUp) { offUp = true; offUpTimer.reset(); }
-                    servo.setPower(0);
-                    if (offUpTimer.seconds() > RESEAT_SEC) { state = State.MOVING_UP; moveTimer.reset(); }   // sagged: back up
-                }
-                break;
-            case DOWN:
-                servo.setPower(down ? -DIRECTION * Math.min(HOLD_POWER, MAX_SAFE_POWER) : 0);
-                break;
-            default:
-                servo.setPower(0);
-                break;
+        if (servo == null || !Double.isFinite(targetDeg)) return;
+        double now = clock.seconds();
+        double dt = Double.isFinite(lastUpdate) ? Math.max(0, Math.min(0.1, now - lastUpdate)) : 0;
+        lastUpdate = now;
+        double step = Math.max(1, SPEED_DEG_PER_SEC) * dt;
+        double diff = targetDeg - commandedDeg;
+        commandedDeg = Math.abs(diff) <= step ? targetDeg : commandedDeg + Math.signum(diff) * step;
+        double range = Math.max(1, SERVO_RANGE_DEG);
+        servo.setPosition(Math.max(0, Math.min(1, commandedDeg / range)));
+        if (commandedDeg == targetDeg && (state == State.MOVING_UP || state == State.MOVING_DOWN)) {
+            state = wantDown ? State.DOWN : State.UP;
         }
     }
 
-    /** The set power, capped at MAX_SAFE_POWER, built up gently over RAMP_UP_SEC. */
-    private double movingPower(double power) {
-        double capped = Math.min(Math.abs(power), MAX_SAFE_POWER);
-        double ramp = RAMP_UP_SEC <= 0 ? 1 : Math.min(1, 0.2 + moveTimer.seconds() / RAMP_UP_SEC);
-        return capped * ramp;
+    private static void refreshTravelTime() {
+        MAX_TRAVEL_SEC = Math.abs(DOWN_DEG - UP_DEG) / Math.max(1, SPEED_DEG_PER_SEC) + 1.0;
     }
 
-    private void stopAt(State at) {
-        servo.setPower(0);
-        state = at;
-        offUp = false;
-    }
+    /** At the UP angle (finished moving). */
+    public boolean isUp() { return servo != null && state == State.UP; }
 
-    private void faultStop(String why) {
-        servo.setPower(0);
-        state = State.FAULT;
-        fault = why;
-    }
+    /** At the DOWN angle (finished moving). */
+    public boolean isAtDown() { return servo != null && state == State.DOWN; }
 
-    private boolean upPressed() { return touchUp != null && touchUp.isPressed(); }
+    public boolean isOut() { return servo != null && state != State.UP && state != State.UNKNOWN; }
 
-    private boolean downPressed() { return touchDown != null && touchDown.isPressed(); }
-
-    /** @return true when touchUp confirms the arm is fully up. */
-    public boolean isUp() { return servo != null && upPressed() && !downPressed(); }
-
-    /** @return true when touchDown confirms the arm is fully down. */
-    public boolean isAtDown() { return servo != null && downPressed() && !upPressed(); }
-
-    /** @return true when the arm may be sticking out (available and NOT confirmed up). Drive carefully. */
-    public boolean isOut() { return servo != null && !isUp(); }
-
-    /** @return true if the last command was DOWN (for the LEDs and toggle). */
+    /** Last command was DOWN. */
     public boolean isDown() { return wantDown; }
 
-    public boolean isMoving() { return state == State.MOVING_UP || state == State.MOVING_DOWN || state == State.MANUAL; }
+    public boolean isMoving() { return state == State.MOVING_UP || state == State.MOVING_DOWN; }
 
-    public boolean isFaulted() { return state == State.FAULT; }
+    /** A position servo has no fault detection. */
+    public boolean isFaulted() { return false; }
 
     public State getState() { return state; }
 
-    /** Seconds the last complete move (switch to switch) took, or NaN. */
-    public double getLastMoveSec() { return lastMoveSec; }
+    public double getCommandedDegrees() { return commandedDeg; }
 
-    /** Switch readings even when the arm is switched off (for checking the sensors). */
+    /** Kept so older code compiles: the servo angle instead of switch states. */
     public String switchText() {
-        return "touchUp " + (touchUp == null ? "MISSING" : touchUp.isPressed() ? "PRESSED" : "open")
-                + ", touchDown " + (touchDown == null ? "MISSING" : touchDown.isPressed() ? "PRESSED" : "open");
+        return Double.isFinite(commandedDeg) ? String.format(Locale.US, "servo at %.0f deg", commandedDeg)
+                : "servo not moved yet";
     }
 
     public String getStatus() {
         if (servo == null) return problem;
-        if (state == State.FAULT) return "FAULT: " + fault;
-        return state.toString();
+        return state + (Double.isFinite(commandedDeg)
+                ? String.format(Locale.US, " (%.0f deg, up %.0f / down %.0f)", commandedDeg, UP_DEG, DOWN_DEG) : "");
     }
 
     public void addTelemetry(Telemetry telemetry, String buttons) {
-        if (!ENABLED) return;
-        telemetry.addData("Flower arm (" + buttons + ")", getStatus());
+        telemetry.addData("Flower ramp" + (buttons == null || buttons.isEmpty() ? "" : " (" + buttons + ")"),
+                getStatus());
     }
 }
