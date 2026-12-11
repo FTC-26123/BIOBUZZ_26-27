@@ -51,6 +51,7 @@ public final class TeleOp_TurretTestTune extends OpMode {
 
     private Turret turret;
     private Follower follower;
+    private com.qualcomm.hardware.gobilda.GoBildaPinpointDriver pinpoint;
     private final Limelight camera = new Limelight();
     private final Leds leds = new Leds();
     private boolean cameraReady, tracking, tuneScreen;
@@ -67,6 +68,7 @@ public final class TeleOp_TurretTestTune extends OpMode {
         buildTurret();
         try {
             follower = Constants.create(hardwareMap);
+            pinpoint = hardwareMap.tryGet(com.qualcomm.hardware.gobilda.GoBildaPinpointDriver.class, "pinpoint");
         } catch (RuntimeException e) {
             follower = null;   // tracking needs odometry; turning and tuning still work
         }
@@ -123,7 +125,10 @@ public final class TeleOp_TurretTestTune extends OpMode {
         }
         if (cameraReady) camera.update();
 
-        if (tracking && follower != null) {
+        if (tracking && !odometryReady()) {
+            // No Pinpoint (or not ready): Limelight-only tracking. Turn the robot by hand to test it.
+            turret.update(null, 0, 0, 0, cameraReady ? camera.getLastResult() : null, blue, true);
+        } else if (tracking) {
             turret.update(follower.pose(), follower.velocity(), cameraReady ? camera.getLastResult() : null,
                     blue, true);
         } else {
@@ -148,9 +153,10 @@ public final class TeleOp_TurretTestTune extends OpMode {
         boolean triggerPressed = trigger && !lastTrigger;
         lastTrigger = trigger;
         if (triggerPressed) {   // tracking on / off
-            tracking = !tracking && follower != null && cameraReady;
-            message = tracking ? "TRACKING: drive with the left stick, turn the robot with the right stick"
-                    : follower == null || !cameraReady ? "Tracking needs Pinpoint and the Limelight" : "Tracking off";
+            tracking = !tracking && cameraReady;
+            message = !tracking ? (cameraReady ? "Tracking off" : "Tracking needs the Limelight")
+                    : odometryReady() ? "TRACKING: drive with the left stick, turn the robot with the right stick"
+                    : "TRACKING with the Limelight only (no Pinpoint): turn the robot by hand";
             turret.stop();
         }
         String now = gamepad1.left_bumper ? "LEFT" : gamepad1.right_bumper ? "RIGHT" : gamepad1.b ? "ZERO"
@@ -246,7 +252,8 @@ public final class TeleOp_TurretTestTune extends OpMode {
                 : "MOVE  | Stick: turn | Y/X: +/-90 | hold LB/RB: limit | hold B: zero | hold START: auto-tune"
                 + " | LT: track | A: tune"
                 + (Turret.USE_LIMIT_SWITCHES ? " | hold BACK: calibrate switches" : ""));
-        telemetry.addData("Drive mode", tracking ? "TRACKING our cell" : Turret.kP > 0 ? "PID"
+        telemetry.addData("Drive mode", tracking ? (odometryReady() ? "TRACKING (Limelight + odometry)"
+                : "TRACKING (Limelight only, no Pinpoint)") : Turret.kP > 0 ? "PID"
                 : "PLAIN POWER (kP is 0: tune it on the TUNE screen)");
         telemetry.addData("Status", turret.getStatus());
         double angle = turret.getAngleDegrees(), target = turret.getTargetDegrees();
@@ -277,6 +284,16 @@ public final class TeleOp_TurretTestTune extends OpMode {
             if (current != null) telemetry.addLine(current.help);
         }
         if (!message.isEmpty()) telemetry.addLine(message);
+    }
+
+    /** Pinpoint present and reporting READY (otherwise tracking uses the Limelight alone). */
+    private boolean odometryReady() {
+        try {
+            return follower != null && pinpoint != null
+                    && pinpoint.getDeviceStatus() == com.qualcomm.hardware.gobilda.GoBildaPinpointDriver.DeviceStatus.READY;
+        } catch (RuntimeException e) {
+            return false;
+        }
     }
 
     /** "Turret reversed" lives in Motor directions with every other motor; the rest are in Turret. */

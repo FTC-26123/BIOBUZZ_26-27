@@ -520,12 +520,24 @@ public final class Turret {
                         double fieldBearing, boolean visionTrim) {
         if (tick()) return;
         double now = nowSec();
-        if (!homed || pose == null || !finite(pose.x(), pose.y(), pose.heading(), vx, vy, omega)) {
+        if (!homed) {
             stop();
             targeting.reset();
-            status = homed ? "No odometry pose" : "Set the physical zero";
+            status = "Set the physical zero";
             return;
         }
+        if (pose == null || !finite(pose.x(), pose.y(), pose.heading(), vx, vy, omega)) {
+            // No odometry (Pinpoint missing or not ready): aim from the Limelight alone.
+            targeting.reset();
+            if (!Double.isFinite(fieldBearing)) {
+                trackLimelightOnly(frame, blue, aim, now);
+            } else {
+                stop();
+                status = "No odometry pose";
+            }
+            return;
+        }
+        visionKnown = false;
         targeting.record(now, pose.x(), pose.y(), pose.heading(), Math.toRadians(getAngleDegrees()), blue);
         targeting.observe(frame, blue, now);
 
@@ -579,6 +591,88 @@ public final class Turret {
                 ? "Limelight + odometry, cell " + targeting.targetCell() : "Odometry only";
     }
 
+    // ---------------------- Limelight-only tracking (no odometry) ----------------------
+    // The camera turns with the turret, so the cell's angle in the picture says how far the turret is off. Each
+    // frame is matched to the turret angle WHEN THE PICTURE WAS TAKEN (a 0.5 s history), so camera delay does not
+    // make it overshoot; the aim point is the per-tag cell centre from TargetTracker; one-frame jumps are ignored
+    // and the target is lightly smoothed. It cannot predict the robot moving between frames, so fast spins lag a
+    // little more than with odometry.
+    private final TargetTracker visionTracker = new TargetTracker();
+    private final java.util.ArrayDeque<double[]> angleHistory = new java.util.ArrayDeque<>();   // {time, deg}
+    private double visionTargetDeg = Double.NaN, visionSeenAt = Double.NEGATIVE_INFINITY, lastVisionFrame = Double.NaN;
+    private boolean visionKnown;
+    private static final double VISION_HOLD_SEC = 0.5, VISION_FILTER_SEC = 0.05, VISION_MAX_JUMP_DEG = 25,
+            VISION_MAX_FRAME_AGE_SEC = 0.25;
+
+    private void trackLimelightOnly(LLResult frame, boolean blue, boolean aim, double now) {
+        double angle = getAngleDegrees();
+        angleHistory.addLast(new double[] {now, angle});
+        while (angleHistory.size() > 1 && angleHistory.peekFirst()[0] < now - 0.5) angleHistory.removeFirst();
+
+        if (frame != null && frame.getPipelineIndex() == ShotConfig.APRILTAG_PIPELINE) {
+            double stamp = frame.getTimestamp();
+            double age = (frame.getStaleness() + frame.getCaptureLatency() + frame.getTargetingLatency()) * 0.001;
+            if (Double.isFinite(stamp) && Double.isFinite(age) && stamp != lastVisionFrame && age >= 0
+                    && age <= VISION_MAX_FRAME_AGE_SEC) {
+                lastVisionFrame = stamp;
+                visionTracker.update(frame, blue, now, LimelightMount.FORWARD_METERS, LimelightMount.RIGHT_METERS);
+                if (visionTracker.isVisible() && visionTracker.isCellUp()) {
+                    // Error to the RIGHT means turn clockwise (negative angle), from where it pointed back then.
+                    double seen = angleAt(now - age) - visionTracker.getAimErrorDeg();
+                    if (Double.isFinite(seen)) {
+                        double dt = now - visionSeenAt;
+                        if (!Double.isFinite(visionTargetDeg) || dt > VISION_HOLD_SEC) {
+                            visionTargetDeg = seen;
+                            visionSeenAt = now;
+                        } else if (Math.abs(seen - visionTargetDeg) <= VISION_MAX_JUMP_DEG) {
+                            visionTargetDeg += (1 - Math.exp(-dt / VISION_FILTER_SEC)) * (seen - visionTargetDeg);
+                            visionSeenAt = now;
+                        }
+                    }
+                }
+            }
+        }
+        visionKnown = Double.isFinite(visionTargetDeg) && now - visionSeenAt <= VISION_HOLD_SEC;
+        if (!aim) {
+            stop();
+            status = "Aim released";
+            return;
+        }
+        if (!visionKnown) {
+            if (searchEnabled && SEARCH_WHEN_LOST) {
+                search(now);
+                status = "Limelight only: searching for our cell";
+            } else {
+                stop();
+                status = "Limelight only: waiting for our cell in view";
+            }
+            return;
+        }
+        manualActive = false;
+        searchTarget = Double.NaN;
+        outOfReach = !TurretMath.reachable(Math.toRadians(visionTargetDeg), Math.toRadians(minDegrees()),
+                Math.toRadians(maxDegrees()));
+        driveTo(shortestLegal(visionTargetDeg), 0);
+        status = outOfReach ? "Target in the DEAD ZONE: waiting at the limit" : "Limelight only (no odometry)";
+    }
+
+    /** Turret angle at an earlier time, from the history (interpolated). */
+    private double angleAt(double time) {
+        double[] prior = null;
+        for (double[] s : angleHistory) {
+            if (s[0] >= time) {
+                if (prior == null || s[0] == prior[0]) return s[1];
+                double f = (time - prior[0]) / (s[0] - prior[0]);
+                return prior[1] + f * (s[1] - prior[1]);
+            }
+            prior = s;
+        }
+        return getAngleDegrees();
+    }
+
+    /** True while aiming from the Limelight alone (no odometry). */
+    public boolean isLimelightOnly() { return visionKnown; }
+
     /** Slow sweep across +/- SEARCH_RANGE_DEG (inside the limits) until the camera finds our cell. */
     private void search(double now) {
         outOfReach = false;
@@ -619,7 +713,7 @@ public final class Turret {
         return targetRate;
     }
 
-    public boolean hasTarget() { return targeting.hasTarget(); }
+    public boolean hasTarget() { return targeting.hasTarget() || visionKnown; }
 
     /** Sweeping to find the cell (no target yet). */
     public boolean isSearching() { return Double.isFinite(searchTarget); }
@@ -637,7 +731,7 @@ public final class Turret {
 
     /** Feeding gate: has a target, is on it (not in the dead zone), is settled, and nothing is wrong. */
     public boolean isAimed() {
-        return homed && !isFaulted() && !isBusy() && !outOfReach && targeting.hasTarget() && Double.isFinite(targetDeg)
+        return homed && !isFaulted() && !isBusy() && !outOfReach && hasTarget() && Double.isFinite(targetDeg)
                 && !travelLimited && Math.abs(targetDeg - getAngleDegrees()) <= AIM_FIRE_TOLERANCE_DEGREES
                 && Math.abs(getSpeedDegreesPerSecond() - targetRate) < 60;
     }
