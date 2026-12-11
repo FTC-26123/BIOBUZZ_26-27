@@ -1,3 +1,5 @@
+> **OUTDATED:** about the "Trained Flowers" autonomous programs and simulator tools, which were removed. Kept for history only.
+
 # Independent geometry and tolerance review
 
 Reviewer: geometry_review subagent. Production code was reviewed read-only. At the parent's request, regression edits were confined to `tools/auton/check-trained-arrival.py` and `tools/auton/ShiftedRouteChecks.java`.

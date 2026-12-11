@@ -146,7 +146,7 @@ public final class TeleOpPositionHold {
 
     /** Returns true when hold owns the motors, including zero power while arming/faulted. */
     public boolean update(double y, double x, double rx, boolean bypass, double now) {
-        if (disabled) { status = "OFF: heading kept running away - check the Pinpoint heading (Tune Position Hold)"; return false; }
+        if (disabled) { status = "OFF: heading kept running away - check the Pinpoint heading (Pinpoint settings; the Tune Position Hold OpMode was removed)"; return false; }
         if (!sticksIdle(y, x, rx)) driverHasDriven = true;
         if (!driverHasDriven) { status = "Waits for the first drive"; return false; }
         if (bypass || !sticksIdle(y, x, rx)) {
@@ -166,7 +166,7 @@ public final class TeleOpPositionHold {
      *                       loop (hold the current heading)
      */
     public boolean updateAiming(double y, double x, double turnPowerRight, double now) {
-        if (disabled) { status = "OFF: heading kept running away - check the Pinpoint heading (Tune Position Hold)"; return false; }
+        if (disabled) { status = "OFF: heading kept running away - check the Pinpoint heading (Pinpoint settings; the Tune Position Hold OpMode was removed)"; return false; }
         driverHasDriven = true;   // AIM is a driver action
         if (!sticksIdle(y, x, 0)) {
             release();
@@ -221,7 +221,7 @@ public final class TeleOpPositionHold {
                 // Either a big shove, or the hold turned the wrong way. Stop turning now; after repeated runaways
                 // switch the hold off for the rest of the OpMode so it can never spin the robot.
                 if (++headingRunaways >= MAX_HEADING_RUNAWAYS) disabled = true;
-                fail(disabled ? "OFF: heading kept running away - check the Pinpoint heading (Tune Position Hold)"
+                fail(disabled ? "OFF: heading kept running away - check the Pinpoint heading (Pinpoint settings; the Tune Position Hold OpMode was removed)"
                         : "Turned " + Math.round(Math.toDegrees(Math.abs(headingError))) + " deg off - move stick to rearm");
                 return true;
             }

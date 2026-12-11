@@ -1,3 +1,5 @@
+> **OUTDATED:** about the "Trained Flowers" autonomous programs and simulator tools, which were removed. Kept for history only.
+
 # Actual simulator validation
 
 

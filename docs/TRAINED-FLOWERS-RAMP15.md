@@ -1,3 +1,5 @@
+> **OUTDATED:** about the "Trained Flowers" autonomous programs and simulator tools, which were removed. Kept for history only.
+
 # Trained Flowers Ramp15
 
 Select `Red Trained Flowers Ramp15 v2` or `Blue Trained Flowers Ramp15 v2`. Telemetry identifies this revision as `RAMP15_V5_FAST_TIMED_CONTACT`. The menu names stay compatible. These are fixed Pedro routes, not live neural inference.

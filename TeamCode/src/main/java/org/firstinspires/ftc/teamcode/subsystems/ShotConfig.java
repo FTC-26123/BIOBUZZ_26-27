@@ -4,7 +4,7 @@ package org.firstinspires.ftc.teamcode.subsystems;
  * ALL the numbers and switches for camera aiming and distance-based shot speed in TeleOp, in one place.
  *
  * <p>These are only the CODE DEFAULTS. The values used on the robot are edited with the "Robot Settings" OpMode
- * (groups Camera and Aim) and the table with the "Shot Table Builder" OpMode; both save on the Control Hub, so
+ * (groups Camera and Aim) and the table with the "Shot Table Builder" OpMode (OUTDATED: removed; the table now has no editor OpMode); both save on the Control Hub, so
  * nothing here needs to be changed or re-uploaded.
  *
  * <p>Everything marked FILL IN has to be measured on the robot. Step-by-step instructions are in
@@ -131,7 +131,7 @@ public final class ShotConfig {
     public static double EXIT_HEIGHT_IN = 12.0;
     /** MEASURE: how far the exit point is in front of the robot centre (inches). */
     public static double EXIT_FORWARD_IN = 0.0;
-    /** TUNE (G2 right stick button in Shot Table Builder): flywheel ticks/sec per inch/sec of ball speed. */
+    /** TUNE (OUTDATED: was set in the removed Shot Table Builder): flywheel ticks/sec per inch/sec of ball speed. */
     public static double TICKS_PER_IN_PER_SEC = 7.0;
 
     // =====================================================================
@@ -140,7 +140,7 @@ public final class ShotConfig {
 
     /**
      * Code default for the shot table. Normally left empty: record the real rows on the field with the
-     * "Shot Table Builder" OpMode, which saves them on the robot.
+     * "Shot Table Builder" OpMode (OUTDATED: removed; the table now has no editor OpMode), which saves them on the robot.
      * Measured shot table. Each row is { distance in inches, flywheel speed in ticks/sec }.
      * The distance is the "Distance (in)" number shown on the Driver Station while the tags are in view.
      * Rows may be in any order; speeds between two rows are interpolated. Example of the format:

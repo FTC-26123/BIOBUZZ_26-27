@@ -1,3 +1,5 @@
+> **OUTDATED:** written before the turret, the new OpMode list, the LED colours and the shooter tune. Many OpModes named here were removed; see [SETUP-AND-TEST.md](SETUP-AND-TEST.md) for the current OpModes and steps. ROBOT-SETUP.pdf is the same old text.
+
 # BIOBuzz robot: controls, setup and checklists
 
 Last updated 2026-11-11. This one file replaces all the earlier notes.

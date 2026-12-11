@@ -39,7 +39,7 @@ public class AutoShot {
     private boolean aimHeld = false;
     private boolean permit = true;
     private String cameraProblem = "";
-    /** true = never set the flywheel speed (the Two Driver Shot Builder sets it itself while searching). */
+    /** true = never set the flywheel speed (OUTDATED: was for the Two Driver Shot Builder OpMode, now removed). */
     private boolean speedLocked = false;
 
     /** Stops (true) or allows (false) the distance-based speed. Aiming and the aim gate keep working. */
@@ -113,7 +113,7 @@ public class AutoShot {
         limelight.setPipeline(ShotConfig.APRILTAG_PIPELINE);
     }
 
-    /** Re-reads ShotConfig.SHOT_TABLE (after the Shot Table Builder changed it). */
+    /** Re-reads ShotConfig.SHOT_TABLE (OUTDATED: the Shot Table Builder OpMode that changed it was removed). */
     public void reloadTable() { table = new ShotCalibration(ShotConfig.SHOT_TABLE); }
 
     /**

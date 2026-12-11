@@ -10,7 +10,7 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * The on-screen settings editor, shared by "Robot Settings" and "Tune Everything". Every change is saved at once.
+ * The on-screen settings editor, used by "Robot Settings" (all settings view). Every change is saved at once.
  *
  * <p>Buttons (on whichever gamepad is passed in): LB / RB = group, Dpad Up / Down = pick (hold to scroll),
  * Dpad Right / Left = change (hold to repeat; ON/OFF toggles), A = steps x10, B = steps /10, X = code default.

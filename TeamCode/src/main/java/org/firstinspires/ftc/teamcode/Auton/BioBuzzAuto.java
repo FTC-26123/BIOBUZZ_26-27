@@ -23,7 +23,10 @@ import java.util.Iterator;
 import java.util.List;
 
 /**
- * THE autonomous program. One entry on the Driver Station; during INIT the drive team picks, on gamepad 1:
+ * OUTDATED: written for the robot BEFORE the turret. It never moves or zeroes the turret and aims by turning the
+ * whole robot, so the shooter points wherever the turret happens to be. Use the "26123 Turret" autos instead.
+ *
+ * <p>THE autonomous program (pre-turret). One entry on the Driver Station; during INIT the drive team picks, on gamepad 1:
  * <pre>
  *   X = BLUE          B = RED
  *   Dpad Up = UP side (our basket is raised: shoot straight away)
@@ -46,7 +49,7 @@ import java.util.List;
  * Optional parts switch themselves off when they are not available:
  * camera aim/speed/tip detection needs ShotConfig.AUTO_SHOT_ENABLED and a Limelight.
  */
-@Autonomous(name = "BIOBuzz Auto (pick alliance + side)", group = "26123")
+@Autonomous(name = "OLD (no turret) BIOBuzz Auto", group = "26123 OLD")
 public class BioBuzzAuto extends OpMode {
 
     private static final String[] PLAN_NAMES = {"Shoot + park", "Park only"};

@@ -262,7 +262,7 @@ public abstract class TurretTwoTipAuto extends OpMode {
         telemetry.addData("Start visualizer inches", "%.4f, %.4f", start.x() + 70.75, start.y() + 70.75);
         telemetry.addData("Heading degrees", Math.toDegrees(start.heading()));
         telemetry.addData("Flower arm", flowerArm.getStatus());
-        telemetry.addLine("START lowers the ramp to touchDown before driving.");
+        telemetry.addLine("START lowers the flower ramp before driving.");
         telemetry.addLine("On the robot, center the turret and press Y before START.");
     }
 
@@ -317,7 +317,7 @@ public abstract class TurretTwoTipAuto extends OpMode {
         shooter.resetTrim();
         shooter.spinUp();
         state = State.LOWER_RAMP;
-        result = "Lowering ramp to touchDown";
+        result = "Lowering the flower ramp";
         flowerArm.down();
         flowerArm.update();
         report();
@@ -953,7 +953,7 @@ public abstract class TurretTwoTipAuto extends OpMode {
                 finish("Startup timeout: " + flowerArm.getStatus() + ", Pinpoint=" + pinpoint.getDeviceStatus());
                 return;
             } else
-                result = flowerArm.isAtDown() ? "Ramp down; waiting for stable odometry" : "Lowering ramp to touchDown";
+                result = flowerArm.isAtDown() ? "Ramp down; waiting for stable odometry" : "Lowering the flower ramp";
             report();
             return;
         }

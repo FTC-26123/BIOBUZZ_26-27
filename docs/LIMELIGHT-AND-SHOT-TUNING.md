@@ -1,3 +1,5 @@
+> **OUTDATED:** the Limelight Calibration, Shot Table Builder and Aim Tuner OpModes it uses were removed. Use Limelight Check and Shooter Tune; see [SETUP-AND-TEST.md](SETUP-AND-TEST.md) for the current OpModes and steps.
+
 # Limelight, shot speed and shooting range: how to tune
 
 Do these in order, on the practice field, after the flywheel is tuned (ROBOT-SETUP.md steps 3 to 5).

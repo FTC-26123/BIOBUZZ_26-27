@@ -1,3 +1,5 @@
+> **OUTDATED:** about the "Trained Flowers" autonomous programs and simulator tools, which were removed. Kept for history only.
+
 # Independent stop/wait review
 
 Reviewed `robot-fixes/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Auton/TrainedFlowerAuto.java` and `FlowerArm.java`, baseline V4. Read-only production review; report is the only file written by this reviewer.

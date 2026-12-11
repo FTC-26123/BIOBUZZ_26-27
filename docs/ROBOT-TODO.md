@@ -1,3 +1,5 @@
+> **OUTDATED:** written before the turret rework; several items and OpModes here no longer exist; see [SETUP-AND-TEST.md](SETUP-AND-TEST.md) for the current OpModes and steps.
+
 # Robot to-do: flower ramp, LEDs, Limelight, autonomous
 
 One checklist, in order. Tick each box as it is done and fill in the blanks. Each part says which earlier part it needs.
