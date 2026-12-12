@@ -76,6 +76,8 @@ public final class TargetTracker {
 
     /** Camera offsets from the tracking origin in its forward/right frame, in meters. */
     public void update(LLResult frame, boolean blue, double nowSec, double lensForward, double lensRight) {
+        boolean wasUp = visible && cellUp;
+        int wasCell = basketFirstTag;
         visible = false;
         tagCount = 0;
         tagIds = new int[0];
@@ -134,7 +136,7 @@ public final class TargetTracker {
             for (Tag t : tags) { height += t.pos[2]; tx += t.txDeg; }
             height /= tags.size();
             tx = Math.abs(tx / tags.size());
-            boolean up = height >= LimelightMount.BASKET_UP_TAG_HEIGHT_IN;
+            boolean up = height >= LimelightMount.upThreshold(wasUp && wasCell == first + c * per);
             if (best < 0 || (up && !bestUp) || (up == bestUp && tx < bestTx)) {
                 best = c;
                 bestUp = up;

@@ -604,7 +604,7 @@ public final class Turret {
     private final java.util.ArrayDeque<double[]> angleHistory = new java.util.ArrayDeque<>();   // {time, deg}
     private double visionTargetDeg = Double.NaN, visionSeenAt = Double.NEGATIVE_INFINITY, lastVisionFrame = Double.NaN;
     private boolean visionKnown;
-    private static final double VISION_HOLD_SEC = 0.5, VISION_FILTER_SEC = 0.05, VISION_MAX_JUMP_DEG = 25,
+    private static final double VISION_HOLD_SEC = 0.7, VISION_FILTER_SEC = 0.05, VISION_MAX_JUMP_DEG = 25,
             VISION_MAX_FRAME_AGE_SEC = 0.25;
 
     private void trackLimelightOnly(LLResult frame, boolean blue, boolean aim, double now) {
@@ -702,7 +702,7 @@ public final class Turret {
         if (t.isVisible()) {
             return t.isCellUp() ? "our cell UP: tracking it" : String.format(java.util.Locale.US,
                     "our tags, but cell DOWN (%.0f in high, needs %.0f) - ignored", t.getTagHeightInches(),
-                    LimelightMount.BASKET_UP_TAG_HEIGHT_IN);
+                    LimelightMount.upThreshold(false));
         }
         if (t.getOurTagsNo3dCount() > 0) return "our tags, but NO 3D POSE: turn on Full 3D in the Limelight pipeline";
         return t.getFrameTagCount() + " tag(s), none ours (" + ours + ")";

@@ -117,7 +117,7 @@ public class TeleOp_LimelightCheck extends OpMode {
         double[] cf = tracker.getTagCentreForwardInches(), cr = tracker.getTagCentreRightInches();
         telemetry.addData("Cell", "tags %d-%d, %s (tag height %.1f in, UP above %.1f)", tracker.getBasketFirstTag(),
                 tracker.getBasketFirstTag() + ShotConfig.TAGS_PER_BASKET - 1, tracker.isCellUp() ? "UP" : "DOWN",
-                tracker.getTagHeightInches(), LimelightMount.BASKET_UP_TAG_HEIGHT_IN);
+                tracker.getTagHeightInches(), LimelightMount.upThreshold(false));
         for (int i = 0; i < ids.length; i++) {
             telemetry.addLine(String.format(Locale.US, "  tag %d at fwd %.1f right %.1f -> says centre fwd %.1f right %.1f",
                     ids[i], f[i] / 0.0254, r[i] / 0.0254, i < cf.length ? cf[i] : Double.NaN,

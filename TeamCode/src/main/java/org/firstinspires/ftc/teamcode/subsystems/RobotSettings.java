@@ -433,6 +433,8 @@ public final class RobotSettings {
                 () -> AutoConfig.DOWN_MAX_WAIT_SEC, v -> AutoConfig.DOWN_MAX_WAIT_SEC = v);
         num(g, "Basket up tag in", 0.5, 0, 100, "Tags higher than this = basket is UP",
                 () -> LimelightMount.BASKET_UP_TAG_HEIGHT_IN, v -> LimelightMount.BASKET_UP_TAG_HEIGHT_IN = v);
+        num(g, "Up cell margin in", 0.5, 0, 20, "Turret tracking: a cell counts as UP this much below Basket up tag in",
+                () -> LimelightMount.UP_MARGIN_IN, v -> LimelightMount.UP_MARGIN_IN = v);
         num(g, "Tip confirm s", 0.05, 0, 3, "Basket must look UP this long",
                 () -> AutoConfig.TIP_CONFIRM_SEC, v -> AutoConfig.TIP_CONFIRM_SEC = v);
         num(g, "Shoot at s", 0.5, -1, 30, "DOWN side shoots from the wall at this time (-1 = never on the timer)",

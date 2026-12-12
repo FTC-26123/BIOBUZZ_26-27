@@ -8,10 +8,10 @@ public final class HiveMotion {
     public enum State { UNKNOWN, TIPPING, SETTLING, STABLE }
 
     private static final double SAMPLE_WINDOW = 0.14;
-    private static final double MAX_GAP = 0.25;
-    private static final double MOVE_INCHES = 4.2;
+    private static final double MAX_GAP = 0.35;        // a dropped frame or two does not restart it
+    private static final double MOVE_INCHES = 5.5;     // camera noise at range stays under this
     private static final double TIP_HOLD = 0.45;
-    private static final double STABLE_DWELL = 0.40;
+    private static final double STABLE_DWELL = 0.25;   // locks on sooner (the search stops for 0.7 s)
 
     private final Map<Integer, Height> heights = new HashMap<>();
     private double lastFrame = Double.NEGATIVE_INFINITY;
@@ -47,7 +47,7 @@ public final class HiveMotion {
             }
         }
 
-        moving |= movers >= 2 || largestMotion >= 8;
+        moving |= movers >= 2 || largestMotion >= 10;
         raised = raisedCell >= 0;
         if (raised) cell = raisedCell;
         if (moving) tippingUntil = time + TIP_HOLD;

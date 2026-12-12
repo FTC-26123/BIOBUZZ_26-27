@@ -18,16 +18,16 @@ import java.util.Deque;
  *   <li>Latency: every camera frame is matched to where the robot and turret were when the picture was TAKEN
  *       (a 0.4 s history of pose and turret angle), not where they are now, so driving does not drag the aim.</li>
  *   <li>Each frame's cell centre comes from {@link TargetTracker} (each tag's own position and known offset).</li>
- *   <li>The field position is smoothed, and a jump of more than 16 in in one frame is ignored as a bad read.</li>
+ *   <li>The field position is smoothed, and a jump of more than 20 in in one frame is ignored as a bad read.</li>
  *   <li>Only a stable, raised cell is used (HiveMotion), and the target is dropped if the cell drops or tips.</li>
  * </ul>
  */
 public final class TurretTargeting {
-    private static final double MAX_FRAME_AGE_SEC = 0.18;
+    private static final double MAX_FRAME_AGE_SEC = 0.25;
     /** How long after the last good frame the camera still counts as "seeing" the cell. */
-    public static final double MAX_TARGET_AGE_SEC = 0.30;
+    public static final double MAX_TARGET_AGE_SEC = 0.45;
     private static final double FILTER_SEC = 0.075;
-    private static final double MAX_TARGET_STEP_IN = 16;
+    private static final double MAX_TARGET_STEP_IN = 20;
     private static final double HISTORY_SEC = 0.4;
 
     private final Deque<Sample> history = new ArrayDeque<>();
@@ -163,7 +163,7 @@ public final class TurretTargeting {
             for (int i = start; i < start + ShotConfig.TAGS_PER_BASKET; i++) {
                 if (Double.isFinite(heights[i])) {
                     seen++;
-                    if (heights[i] < LimelightMount.BASKET_UP_TAG_HEIGHT_IN - 4) low++;
+                    if (heights[i] < LimelightMount.downThreshold()) low++;
                 }
             }
             if (seen >= 2 && low == seen) {

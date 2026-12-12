@@ -15,6 +15,21 @@ public final class LimelightMount {
     public static double RIGHT_METERS = MEASURED_RIGHT_IN * 0.0254;
     /** Tags higher than this = the basket is UP (Robot Settings > Auto DOWN side). */
     public static double BASKET_UP_TAG_HEIGHT_IN = 43.7;
+    /**
+     * Turret tracking counts a cell as UP this far BELOW the line above (camera height error, tilt, a slightly
+     * low cell). Once UP it stays UP until it is another 3 in lower, so it does not flicker at the edge.
+     */
+    public static double UP_MARGIN_IN = 6;
+    /** Extra drop before an UP cell counts as DOWN again. */
+    public static final double UP_HYSTERESIS_IN = 3;
+
+    /** Tag height (in) that counts as UP for turret tracking; lower when the cell was already UP. */
+    public static double upThreshold(boolean wasUp) {
+        return BASKET_UP_TAG_HEIGHT_IN - UP_MARGIN_IN - (wasUp ? UP_HYSTERESIS_IN : 0);
+    }
+
+    /** Below this every seen tag of a cell = it is DOWN (lowered / tipped), clear of the UP band. */
+    public static double downThreshold() { return upThreshold(true) - 2; }
 
     private LimelightMount() { }
 
