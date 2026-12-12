@@ -38,10 +38,18 @@ public final class AutoConfig {
     public static boolean USE_DISTANCE_SPEED = true;
     /** Wait after each ball, at speed, before feeding the next one (seconds). */
     public static double BETWEEN_BALLS_SEC = 0.5;
-    /** Longest one volley may take (seconds). */
-    public static double VOLLEY_MAX_SEC = 8.0;
-    /** Feeding with no ball counted for this long = the robot is empty, move on. */
+    /**
+     * Feeding with no ball counted for this long: the feed is restarted (a ball stuck at the gate, a missed count),
+     * up to FEED_RETRIES times. Only then is the robot taken to be empty. A volley has no time limit of its own:
+     * only the parking rule ends it early.
+     */
     public static double NO_SHOT_GIVE_UP_SEC = 2.5;
+    public static int FEED_RETRIES = 2;
+    /** During a volley: off the shot mark (and not rolling onto it) this long -> drive back onto it. */
+    public static double RECENTRE_AFTER_SEC = 1.0;
+    /** During a volley: turret not on target this long -> accept TURRET_LOOSE_SCALE x the aim tolerance. */
+    public static double TURRET_LOOSEN_AFTER_SEC = 1.5;
+    public static double TURRET_LOOSE_SCALE = 2.0;
     /** After the last counted ball, keep the flywheel running this long so the ball is clear. */
     public static double AFTER_LAST_SHOT_SEC = 0.3;
     /** Standing shots: feeding allowed within this distance (inches) of the shot mark. */
@@ -72,8 +80,8 @@ public final class AutoConfig {
     public static double HIVE_VIEW_GRACE_SEC = 0.3;
     /** Garden autons: at the shot mark, look at the Hive at most this long before deciding UP / not UP. */
     public static double HIVE_CHECK_SEC = 1.5;
-    /** Garden autons: the camera could not tell (not seen) -> true = shoot anyway, false = treat as not UP. */
-    public static boolean SHOOT_IF_HIVE_UNKNOWN = false;
+    // Garden autons, cell not seen after HIVE_CHECK_SEC: they keep looking as long again, then go by the last
+    // state seen this match (never seen = it is still UP, as at the start). Only a cell SEEN DOWN means "not UP".
     /** During a volley that needs the cell UP: cell seen DOWN this long -> stop the volley. */
     public static double HIVE_DOWN_ABORT_SEC = 0.75;
 
@@ -130,4 +138,11 @@ public final class AutoConfig {
     public static double PARK_MARGIN_SEC = 0.7;
     /** A drive leg that takes longer than this accepts a wider arrival window instead of waiting forever. */
     public static double LEG_LATE_SEC = 4.0;
+    /**
+     * A drive leg that has not got closer for this long (blocked, wheel slip) is started again from where the
+     * robot really is. After STALL_RETRIES restarts the robot takes the spot it reached and goes on with the next
+     * waypoint, so a blocked path never stops the auton.
+     */
+    public static double STALL_SEC = 1.2;
+    public static int STALL_RETRIES = 3;
 }

@@ -45,3 +45,18 @@ are in `Auton/AutoField.java`.
 
 It drives the robot footprint along every path, and along the "out of time" park from every point of every path. It
 checks the walls, the Hive frame, the four flower pots, a parked teammate and the parking rules. It must say PASS.
+
+**Recovering on its own.** Nothing that goes wrong makes an auton give up and park early. The only reasons to park
+are the clock, a finished volley, or a cell that the camera actually SEES down.
+
+| Problem | What the auton does |
+| --- | --- |
+| Pinpoint bad read or pod flicker | Stops the wheels and the feed while the readings are bad. Carries on when they are good again, restarting the current drive leg from the real position. |
+| Robot blocked or wheels slipping on a leg | After `STALL_SEC` (1.2 s) without getting closer, starts the leg again from where the robot is. After `STALL_RETRIES` (3) restarts, keeps the spot it reached and goes on to the next waypoint. |
+| Feed open but no ball counted | Restarts the feed, up to `FEED_RETRIES` (2) times, before counting the robot as empty. Volleys have no time limit of their own. |
+| Pushed off the shot mark mid-volley | Drives back onto the mark after `RECENTRE_AFTER_SEC` (1 s). The volley carries on. |
+| Turret cannot settle on target | After `TURRET_LOOSEN_AFTER_SEC` (1.5 s), allows `TURRET_LOOSE_SCALE` (2) times the aim tolerance. |
+| Garden auton cannot see the cell at the mark | Keeps looking. Then uses the last state seen this match; a cell never seen counts as UP. It shoots, and stops only if the cell shows DOWN. |
+
+The one exception is a turret safety fault: an unplugged encoder, a jam or a reversed motor. The turret then stays
+unpowered, so the auton drives and parks but does not shoot. Fix the turret and run the auton again.

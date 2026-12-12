@@ -354,10 +354,16 @@ public final class RobotSettings {
                 () -> AutoConfig.USE_DISTANCE_SPEED, v -> AutoConfig.USE_DISTANCE_SPEED = v);
         num(g, "Wait between balls s", 0.05, 0, 3, "Auto only: wait at speed after each ball before the next",
                 () -> AutoConfig.BETWEEN_BALLS_SEC, v -> AutoConfig.BETWEEN_BALLS_SEC = v);
-        num(g, "Volley max s", 0.5, 1, 20, "Longest one volley may take",
-                () -> AutoConfig.VOLLEY_MAX_SEC, v -> AutoConfig.VOLLEY_MAX_SEC = v);
-        num(g, "No shot give up s", 0.25, 0, 10, "Feed open this long with no ball: assume empty",
+        num(g, "No shot retry s", 0.25, 0.5, 10, "Feed open this long with no ball: restart the feed",
                 () -> AutoConfig.NO_SHOT_GIVE_UP_SEC, v -> AutoConfig.NO_SHOT_GIVE_UP_SEC = v);
+        integer(g, "Feed retries", 0, 5, "Feed restarts before the robot counts as empty",
+                () -> AutoConfig.FEED_RETRIES, v -> AutoConfig.FEED_RETRIES = (int) v);
+        num(g, "Re-centre after s", 0.25, 0.25, 5, "Pushed off the shot mark this long: drive back onto it",
+                () -> AutoConfig.RECENTRE_AFTER_SEC, v -> AutoConfig.RECENTRE_AFTER_SEC = v);
+        num(g, "Turret loosen after s", 0.25, 0, 5, "Turret not on target this long: wider aim tolerance",
+                () -> AutoConfig.TURRET_LOOSEN_AFTER_SEC, v -> AutoConfig.TURRET_LOOSEN_AFTER_SEC = v);
+        num(g, "Turret loose x", 0.25, 1, 4, "...this many times the normal aim tolerance",
+                () -> AutoConfig.TURRET_LOOSE_SCALE, v -> AutoConfig.TURRET_LOOSE_SCALE = v);
         num(g, "After last shot s", 0.05, 0, 3, "Flywheel keeps running after the last ball",
                 () -> AutoConfig.AFTER_LAST_SHOT_SEC, v -> AutoConfig.AFTER_LAST_SHOT_SEC = v);
         num(g, "On mark in", 0.25, 0, 24, "Standing shots: feed within this distance of the shot mark",
@@ -384,8 +390,6 @@ public final class RobotSettings {
                 () -> AutoConfig.DOWN_CONFIRM_SEC, v -> AutoConfig.DOWN_CONFIRM_SEC = v);
         num(g, "Hive check s", 0.25, 0, 5, "Garden autons: look this long at the mark before deciding",
                 () -> AutoConfig.HIVE_CHECK_SEC, v -> AutoConfig.HIVE_CHECK_SEC = v);
-        bool(g, "Shoot if unknown", "Garden autons: cell not seen -> ON shoot anyway, OFF treat as not UP",
-                () -> AutoConfig.SHOOT_IF_HIVE_UNKNOWN, v -> AutoConfig.SHOOT_IF_HIVE_UNKNOWN = v);
 
         g = "Auto DOWN side";
         bool(g, "Spin while waiting", "Keep the flywheel spinning while waiting for the tip",
@@ -428,6 +432,10 @@ public final class RobotSettings {
                 () -> AutoConfig.PARK_MARGIN_SEC, v -> AutoConfig.PARK_MARGIN_SEC = v);
         num(g, "Leg late s", 0.5, 0, 15, "A slow drive leg accepts a wider arrival window after this",
                 () -> AutoConfig.LEG_LATE_SEC, v -> AutoConfig.LEG_LATE_SEC = v);
+        num(g, "Stall s", 0.1, 0.3, 5, "Drive leg not getting closer this long: start it again",
+                () -> AutoConfig.STALL_SEC, v -> AutoConfig.STALL_SEC = v);
+        integer(g, "Stall retries", 0, 10, "Restarts before taking the spot reached and going on",
+                () -> AutoConfig.STALL_RETRIES, v -> AutoConfig.STALL_RETRIES = (int) v);
     }
 
     private interface BoolGet { boolean get(); }

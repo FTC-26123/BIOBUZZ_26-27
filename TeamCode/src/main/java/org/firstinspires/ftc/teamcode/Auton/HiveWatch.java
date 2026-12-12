@@ -30,6 +30,7 @@ public final class HiveWatch {
         this.cell = cell;
         upSince = downSince = -1;
         lastSeen = Double.NEGATIVE_INFINITY;
+        lastConfirmed = 0;
         everSeen = wasUp = false;
         lastTagHeight = Double.NaN;
     }
@@ -86,6 +87,15 @@ public final class HiveWatch {
     public boolean downFor(double now, double seconds) { return downSince >= 0 && now - downSince >= seconds; }
 
     public boolean everSeen() { return everSeen; }
+
+    private int lastConfirmed = 0;   // +1 UP, -1 DOWN, 0 never confirmed (since watch())
+
+    /** Last CONFIRMED state of this cell: +1 UP, -1 DOWN, 0 never. Kept while the cell is out of view. */
+    public int lastConfirmed(double now) {
+        if (confirmedUp(now)) lastConfirmed = 1;
+        else if (confirmedDown(now)) lastConfirmed = -1;
+        return lastConfirmed;
+    }
 
     public String text(double now) {
         if (cell < 0) return "-";

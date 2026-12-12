@@ -96,6 +96,12 @@ public abstract class BioBuzzAutoBase extends OpMode {
     private Pose legStart, legEnd;
     private double legStarted;
     private boolean driving = false;
+    // stall recovery
+    private double bestToGo, bestTurn, lastProgress;
+    private int legRestarts;
+    // odometry dropout
+    private double odometryBadSince = -1;
+    private int odometryDropouts;
 
     // aiming
     private int aimCell = -1;
@@ -105,6 +111,10 @@ public abstract class BioBuzzAutoBase extends OpMode {
     private int volleyBalls, volleyStartCount, lastCount;
     private double volleyStarted, lastShotAt, feedingSince;
     private Pose volleyMark;
+    private double[] volleyMarkRed;
+    private boolean volleyStopIfDown, recentring;
+    private int feedRetries;
+    private double offMarkSince = -1, turretOffSince = -1;
     private String volleyResult = "";
     private int totalShots = 0;
 
@@ -196,7 +206,26 @@ public abstract class BioBuzzAutoBase extends OpMode {
 
         follower.update();
         Pose p = follower.pose();
-        if (!odometryOk(p)) { finish("Odometry fault - stopped"); return; }
+        if (!odometryOk(p)) {
+            // A bad Pinpoint read or a pod flicker: wheels and feed stop for this loop and the auton carries on
+            // as soon as the readings are good again (the current drive leg is restarted from the real pose).
+            if (odometryBadSince < 0) {
+                odometryBadSince = now;
+                odometryDropouts++;
+            }
+            follower.drivetrain.stop();
+            shooter.setFeedPermit(false);
+            shooter.update();
+            note(String.format(Locale.US, "Odometry not ready for %.1f s: paused, resumes by itself",
+                    now - odometryBadSince));
+            report(now, p);
+            return;
+        }
+        if (odometryBadSince >= 0) {
+            odometryBadSince = -1;
+            note("Odometry back: carrying on");
+            if (driving) startLeg();
+        }
 
         // Camera (+ flywheel speed from the camera distance), Hive state, turret, odometry speed.
         autoShot.update(false);
@@ -284,6 +313,7 @@ public abstract class BioBuzzAutoBase extends OpMode {
         route.clear();
         route.addAll(waypoints);
         routeIndex = 0;
+        legRestarts = 0;
         driving = !route.isEmpty();
         if (driving) startLeg();
     }
@@ -299,6 +329,25 @@ public abstract class BioBuzzAutoBase extends OpMode {
     protected boolean driveDone(double now, Pose p) {
         if (!driving) return true;
         boolean last = routeIndex == route.size() - 1;
+        // Stall recovery: not getting closer -> start the leg again from here; after STALL_RETRIES, take the spot.
+        double toGo = Math.hypot(p.x() - legEnd.x(), p.y() - legEnd.y());
+        double turnLeft = Math.abs(wrap(p.heading() - legEnd.heading()));
+        if (toGo < bestToGo - 0.5 || turnLeft < bestTurn - Math.toRadians(3)) {
+            bestToGo = Math.min(bestToGo, toGo);
+            bestTurn = Math.min(bestTurn, turnLeft);
+            lastProgress = now;
+        }
+        boolean stuck = false;
+        if (now - lastProgress > AutoConfig.STALL_SEC && speedInPerSec() < 2) {
+            if (legRestarts < AutoConfig.STALL_RETRIES) {
+                legRestarts++;
+                note("Not moving: restarting \"" + leg.name + "\" (" + legRestarts + ")");
+                startLeg();
+                return false;
+            }
+            stuck = true;
+            note("Could not reach \"" + leg.name + "\": going on from here");
+        }
         boolean late = now - legStarted > AutoConfig.LEG_LATE_SEC;
         boolean arrived;
         if (leg.slow()) {
@@ -315,7 +364,8 @@ public abstract class BioBuzzAutoBase extends OpMode {
             arrived = last ? (late ? near(p, legEnd, 3.0, 6, 8) : near(p, legEnd, 1.0, 3, 3))
                     : (late ? near(p, legEnd, 3.0, 10, 12) : near(p, legEnd, 2.0, 8, 15));
         }
-        if (!arrived) return false;
+        if (!arrived && !stuck) return false;
+        legRestarts = 0;
         if (last) {
             follower.hold(legEnd);
             driving = false;
@@ -334,6 +384,8 @@ public abstract class BioBuzzAutoBase extends OpMode {
         legStart = p;
         legEnd = pose(leg);
         legStarted = clock.seconds();
+        bestToGo = bestTurn = Double.POSITIVE_INFINITY;
+        lastProgress = legStarted;
         if (leg.slow()) return;   // driveDone() holds a moving point
         if (Math.hypot(legEnd.x() - p.x(), legEnd.y() - p.y()) < 1.0) {
             follower.hold(legEnd);   // only a turn: no zero-length path
@@ -362,10 +414,23 @@ public abstract class BioBuzzAutoBase extends OpMode {
      * @param needUp true = only feed while our watched cell is confirmed UP (stops if it goes DOWN)
      */
     protected void beginVolley(int balls, double[] markRed, boolean needUp) {
+        beginVolley(balls, markRed, needUp, needUp);
+    }
+
+    /**
+     * @param stopIfDown true = no feeding while the watched cell is confirmed DOWN, and the volley ends once it
+     *                   has been DOWN for HIVE_DOWN_ABORT_SEC (for a cell we could not see but believe UP)
+     */
+    protected void beginVolley(int balls, double[] markRed, boolean needUp, boolean stopIfDown) {
         volleyActive = true;
         volleyBalls = Math.max(0, balls);
         volleyNeedsUp = needUp;
+        volleyStopIfDown = needUp || stopIfDown;
+        volleyMarkRed = markRed.clone();
         volleyMark = pose(markRed);
+        feedRetries = 0;
+        recentring = false;
+        offMarkSince = turretOffSince = -1;
         volleyStarted = clock.seconds();
         lastShotAt = volleyStarted;
         feedingSince = -1;
@@ -400,14 +465,32 @@ public abstract class BioBuzzAutoBase extends OpMode {
             if (now - lastShotAt >= AutoConfig.AFTER_LAST_SHOT_SEC) return endVolley(shots + " balls shot");
             return false;
         }
-        if (volleyNeedsUp && hive.downFor(now, AutoConfig.HIVE_DOWN_ABORT_SEC)) return endVolley("cell went DOWN after " + shots);
-        if (feedingSince >= 0 && now - feedingSince >= AutoConfig.NO_SHOT_GIVE_UP_SEC) return endVolley("empty after " + shots);
-        if (now - volleyStarted >= AutoConfig.VOLLEY_MAX_SEC) return endVolley("volley time used, " + shots + " shot");
+        if (volleyStopIfDown && hive.downFor(now, AutoConfig.HIVE_DOWN_ABORT_SEC)) return endVolley("cell went DOWN after " + shots);
+        if (feedingSince >= 0 && now - feedingSince >= AutoConfig.NO_SHOT_GIVE_UP_SEC) {
+            if (feedRetries >= AutoConfig.FEED_RETRIES) return endVolley("empty after " + shots);
+            // No ball came out: restart the feed (ball held at the gate, a count the flywheel dip missed).
+            feedRetries++;
+            feedingSince = -1;
+            shooter.holdFire();
+            shooter.start();
+            note("No ball for " + AutoConfig.NO_SHOT_GIVE_UP_SEC + " s: feed restarted (" + feedRetries + ")");
+        }
+        // Pushed off the mark (and not rolling onto it): drive back onto it. The volley carries on.
+        Pose p = follower.pose();
+        if (recentring) {
+            if (driveDone(now, p)) recentring = false;
+        } else if (!driving && offMarkSince >= 0 && now - offMarkSince >= AutoConfig.RECENTRE_AFTER_SEC) {
+            drive(AutoField.wp("Back onto the shot mark", volleyMarkRed));
+            recentring = true;
+            offMarkSince = -1;
+            note("Off the shot mark: driving back onto it");
+        }
         return false;
     }
 
     private boolean endVolley(String why) {
         volleyActive = false;
+        recentring = false;
         volleyResult = why;
         shooter.holdFire();
         return true;
@@ -416,15 +499,19 @@ public abstract class BioBuzzAutoBase extends OpMode {
     private boolean volleyPermit(double now, Pose p) {
         if (!volleyActive || volleyShots() >= volleyBalls) return false;
         if (volleyNeedsUp && !hive.confirmedUp(now)) return false;
+        if (volleyStopIfDown && hive.confirmedDown(now)) return false;
         // Camera on: give it a moment to find the cell before shooting on odometry alone.
         if (autoShot.isActive() && !hive.everSeen() && now - volleyStarted < AutoConfig.CAMERA_WAIT_SEC) return false;
-        if (!turretOnTarget()) return false;
+        if (!turretGate(now)) return false;
         double d = Math.hypot(p.x() - volleyMark.x(), p.y() - volleyMark.y());
         double v = speedInPerSec();
         boolean standing = d <= AutoConfig.ON_MARK_INCHES && v < 4;
         boolean rolling = AutoConfig.SHOOT_WHILE_MOVING && d <= AutoConfig.MOVING_SHOT_RADIUS_IN
                 && v <= AutoConfig.MOVING_SHOT_MAX_IN_PER_SEC;
-        return standing || rolling;
+        boolean placed = standing || rolling;
+        if (placed || driving) offMarkSince = -1;
+        else if (offMarkSince < 0) offMarkSince = now;
+        return placed;
     }
 
     // ---------------- parking
@@ -500,13 +587,23 @@ public abstract class BioBuzzAutoBase extends OpMode {
         turret.update(p, follower.velocity(), frame, blue(), true, bearing, turret.isStableCell(firstTag));
     }
 
-    /** Turret is on its bearing (not faulted, busy or out of reach). */
-    private boolean turretOnTarget() {
+    /** Turret on target; after TURRET_LOOSEN_AFTER_SEC off target, with TURRET_LOOSE_SCALE x the tolerance. */
+    private boolean turretGate(double now) {
+        if (turretOnTarget(1.0)) {
+            turretOffSince = -1;
+            return true;
+        }
+        if (turretOffSince < 0) turretOffSince = now;
+        return now - turretOffSince >= AutoConfig.TURRET_LOOSEN_AFTER_SEC && turretOnTarget(AutoConfig.TURRET_LOOSE_SCALE);
+    }
+
+    /** Turret is on its bearing within scale x the aim tolerance (not faulted, busy or out of reach). */
+    private boolean turretOnTarget(double scale) {
         if (turret == null || !turret.isHomed() || turret.isFaulted() || turret.isBusy() || turret.isOutOfReach())
             return false;
         double target = turret.getTargetDegrees();
         return Double.isFinite(target)
-                && Math.abs(target - turret.getAngleDegrees()) <= Turret.AIM_FIRE_TOLERANCE_DEGREES;
+                && Math.abs(target - turret.getAngleDegrees()) <= Turret.AIM_FIRE_TOLERANCE_DEGREES * scale;
     }
 
     /**

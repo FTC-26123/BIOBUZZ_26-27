@@ -118,9 +118,13 @@ public abstract class UpGardenAuto extends BioBuzzAutoBase {
                     startSecond(true, "Still UP: shooting");
                 } else if (hive.confirmedDown(now)) {
                     notUp(now, p, "Our cell tipped DOWN");
+                } else if (now - since >= 2 * AutoConfig.HIVE_CHECK_SEC) {
+                    // Not seen (ball in front of the lens, camera glitch): go by what was last seen this match.
+                    // Never seen at all = still UP, as at the start. A cell seen DOWN stops the volley.
+                    if (hive.lastConfirmed(now) < 0) notUp(now, p, "Our cell was last seen DOWN");
+                    else startSecond(false, "Cell not in view: last seen UP, shooting (stops if it shows DOWN)");
                 } else if (now - since >= AutoConfig.HIVE_CHECK_SEC) {
-                    if (AutoConfig.SHOOT_IF_HIVE_UNKNOWN) startSecond(false, "Cell not seen: shooting anyway");
-                    else notUp(now, p, "Could not see our cell");
+                    note("Cell not in view yet: still looking");
                 }
                 break;
 
@@ -149,8 +153,13 @@ public abstract class UpGardenAuto extends BioBuzzAutoBase {
                     beginVolley(AutoConfig.BALLS, AutoField.DOWN_SHOT, true);
                     s = S.OTHER_VOLLEY;
                     say("Other cell is UP: shooting");
-                } else if (hive.confirmedDown(now) || now - since >= AutoConfig.HIVE_CHECK_SEC) {
-                    beginPark(p, "Other cell not UP: parking");
+                } else if (hive.confirmedDown(now)) {
+                    beginPark(p, "Other cell is DOWN too: parking");
+                } else if (now - since >= 2 * AutoConfig.HIVE_CHECK_SEC) {
+                    // Not seen: ours tipped DOWN, so this one went UP. Shoot; it stops if this cell shows DOWN.
+                    beginVolley(AutoConfig.BALLS, AutoField.DOWN_SHOT, false, true);
+                    s = S.OTHER_VOLLEY;
+                    say("Other cell not in view (ours tipped, so it is UP): shooting");
                 }
                 break;
 
@@ -163,7 +172,7 @@ public abstract class UpGardenAuto extends BioBuzzAutoBase {
 
     private void startSecond(boolean needUp, String why) {
         spinUp();
-        beginVolley(AutoConfig.BALLS, AutoField.UP_SHOT, needUp);
+        beginVolley(AutoConfig.BALLS, AutoField.UP_SHOT, needUp, true);
         s = S.SECOND_VOLLEY;
         say(why);
     }
