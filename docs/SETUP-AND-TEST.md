@@ -14,10 +14,9 @@ Do the sections in order the first time. After that, use the pre-match checklist
 | Shooter Tune (EASY + fine tune) | Setup | Robot tunes the flywheel by itself, then you fine tune |
 | Robot Settings | Setup | Short list of the settings you change most; "all settings" behind Y |
 | Shot Table (auto speed) | Setup | Build the distance -> flywheel speed table: stand at a distance, fire, adjust speed, A saves the row |
-| Flower Ramp Tune | Setup | (Optional: turn on Robot Settings > Flower ramp > Enabled first) A switches the ramp up/down; d-pad sets the Up/Down angle 1 degree at a time and the speed (saved). Match TeleOp: G2 A (one controller: G1 d-pad left) |
 | Motor / Servo Tester | Setup | Run each motor and the windmill servo on its own; B flips and saves its direction (turret: use Turret Test + Tune) |
 
-Autonomous: BIOBuzz Auto, and the Turret Two Tip autos (Red, Blue, Menu).
+Autonomous (26123 Turret group): Turret Auto Menu (1 Tip + Park or Park Only) and Lowered Hive - Preload + Park. No flower ramp on this robot.
 
 **Settings are permanent.** Every change in any of these OpModes is written straight away to
 `/sdcard/FIRST/biobuzz-settings.properties` on the Control Hub. It stays after STOP, after power-off and after

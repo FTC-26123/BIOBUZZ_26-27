@@ -146,18 +146,6 @@ public final class RobotSettings {
                 () -> Shooter.FIRST_BALL_EXTRA_SPEED, v -> Shooter.FIRST_BALL_EXTRA_SPEED = v);
 
         // ---------------- Intake ----------------
-        g = "Flower ramp";
-        bool(g, "Enabled", "Use the flower ramp (servo flowerArm). OFF = TeleOp button does nothing, turret auto parks",
-                () -> FlowerArm.ENABLED, v -> FlowerArm.ENABLED = v);
-        num(g, "Up deg", 1, 0, 360, "Servo angle for UP (normal driving). Set in Flower Ramp Tune",
-                () -> FlowerArm.UP_DEG, v -> FlowerArm.UP_DEG = v);
-        num(g, "Down deg", 1, 0, 360, "Servo angle for DOWN (lets balls out of a flower). Set in Flower Ramp Tune",
-                () -> FlowerArm.DOWN_DEG, v -> FlowerArm.DOWN_DEG = v);
-        num(g, "Speed deg per s", 5, 5, 600, "How fast the ramp moves between UP and DOWN",
-                () -> FlowerArm.SPEED_DEG_PER_SEC, v -> FlowerArm.SPEED_DEG_PER_SEC = v);
-        num(g, "Servo range deg", 5, 90, 360, "How far the servo turns from end to end: 300 goBILDA, 355 Axon",
-                () -> FlowerArm.SERVO_RANGE_DEG, v -> FlowerArm.SERVO_RANGE_DEG = v);
-
         g = "Intake";
         num(g, "Transfer intake power", 0.05, 0, 1, "Transfer power while intaking (runs with the intake). 0 = off",
                 () -> Intake.TRANSFER_INTAKE_POWER, v -> Intake.TRANSFER_INTAKE_POWER = v);

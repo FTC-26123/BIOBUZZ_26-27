@@ -13,7 +13,6 @@ import org.firstinspires.ftc.teamcode.subsystems.Leds;
 import org.firstinspires.ftc.teamcode.subsystems.MatchTime;
 import org.firstinspires.ftc.teamcode.subsystems.Limelight;
 import org.firstinspires.ftc.teamcode.subsystems.MecanumDrive;
-import org.firstinspires.ftc.teamcode.subsystems.FlowerArm;
 import org.firstinspires.ftc.teamcode.subsystems.Shooter;
 import org.firstinspires.ftc.teamcode.subsystems.TurretAim;
 
@@ -46,8 +45,6 @@ public abstract class TeleOp_BaseCodeOneController extends OpMode {
     public Leds leds = new Leds();
     /** Turret auto-aim (does nothing if no "turret" motor is configured). */
     public TurretAim turretAim = new TurretAim();
-    /** Flower ramp (position servo "flowerArm"): G1 D-pad left switches it UP / DOWN, slowly. */
-    public FlowerArm flowerRamp = new FlowerArm();
 
     /**
      * Initializes hardware mapping and subsystem dependencies.
@@ -63,7 +60,6 @@ public abstract class TeleOp_BaseCodeOneController extends OpMode {
         shooter.init(hardwareMap, intake);
         driveTrain.enablePositionHold(hardwareMap);
         turretAim.init(hardwareMap);   // the turret must point straight forward now
-        flowerRamp.init(hardwareMap);   // does not move until the first switch
         bulkFrame = BulkReads.manual(hardwareMap);
     }
 
@@ -108,8 +104,6 @@ public abstract class TeleOp_BaseCodeOneController extends OpMode {
         // Limelight vision & AprilTag alignment updates
         boolean aim = aimButton();
         autoShot.update(aim);
-        if (gamepad1.dpadLeftWasPressed()) flowerRamp.toggle();
-        flowerRamp.update();
         turretAim.update(driveTrain.readPose(), driveTrain.readVelocity(), limelight.getLastResult(), blueAlliance(), 0,
                 TeleOpRuntime.seconds());
         if (!turretAim.feedAllowed()) shooter.setFeedPermit(false);
@@ -133,7 +127,7 @@ public abstract class TeleOp_BaseCodeOneController extends OpMode {
         boolean ledProblem = intake.isJammed() || turretAim.problem();
         boolean ledReady = shooter.isRunning() && (Shooter.isUntuned() || shooter.isReady())
                 && turretAim.feedAllowed() && shooter.feedWaitReason().isEmpty();
-        boolean ledWorking = shooter.isRunning() || turretAim.working() || flowerRamp.isMoving();
+        boolean ledWorking = shooter.isRunning() || turretAim.working();
         leds.show(Leds.pick(ledProblem, ledReady, ledWorking), TeleOpRuntime.seconds(), MatchTime.TELEOP_SEC);
 
         // ---------------- Telemetry Status Output ----------------
@@ -149,7 +143,6 @@ public abstract class TeleOp_BaseCodeOneController extends OpMode {
         if (intake.isJammed()) telemetry.addLine("!! FEED JAMMED - eject with Back, then fire again !!");
         autoShot.addTelemetry(telemetry);
         turretAim.addTelemetry(telemetry);
-        if (flowerRamp.isAvailable()) flowerRamp.addTelemetry(telemetry, "G1 D-pad left up/down");
         String waiting = shooter.feedWaitReason();
         if (!waiting.isEmpty()) {
             if (!turretAim.feedAllowed()) waiting += " [turret not aimed yet]";
@@ -170,7 +163,6 @@ public abstract class TeleOp_BaseCodeOneController extends OpMode {
         }
         driveTrain.stop();
         turretAim.stop();
-        flowerRamp.stop();
         autoShot.stop();
     }
 
