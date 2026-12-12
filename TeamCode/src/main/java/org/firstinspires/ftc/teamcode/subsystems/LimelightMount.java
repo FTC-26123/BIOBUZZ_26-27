@@ -35,8 +35,13 @@ public final class LimelightMount {
         return BASKET_UP_TAG_HEIGHT_IN - UP_MARGIN_IN - (wasUp ? UP_HYSTERESIS_IN : 0);
     }
 
-    /** Below this every seen tag of a cell = it is LOWERED (the auto's lowered-cell check; unchanged). */
-    public static double downThreshold() { return BASKET_UP_TAG_HEIGHT_IN - 4; }
+    /**
+     * Below this every seen tag of a cell = it is LOWERED. Auto: Basket up tag in - 4 (unchanged). TeleOp: 2 in
+     * under the lowest UP line, so a cell is never UP and LOWERED at the same time.
+     */
+    public static double downThreshold() {
+        return teleOpVision ? upThreshold(true) - 2 : BASKET_UP_TAG_HEIGHT_IN - 4;
+    }
 
     private LimelightMount() { }
 
