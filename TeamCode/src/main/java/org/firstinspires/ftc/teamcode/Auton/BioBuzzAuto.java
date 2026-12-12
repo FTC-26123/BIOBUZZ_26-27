@@ -46,7 +46,7 @@ import java.util.List;
  * camera aim/speed/tip detection needs ShotConfig.AUTO_SHOT_ENABLED and a Limelight; the flower needs
  * FlowerArm.ENABLED and the servo.
  */
-@Autonomous(name = "BIOBuzz Auto (pick alliance + side)", group = "26123")
+// @Autonomous(name = "BIOBuzz Auto (pick alliance + side)", group = "26123")
 public class BioBuzzAuto extends OpMode {
 
     private static final String[] PLAN_NAMES = {"Shoot + flower + park", "Shoot + park", "Park only"};
