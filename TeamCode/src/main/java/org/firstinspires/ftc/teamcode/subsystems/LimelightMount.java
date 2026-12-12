@@ -23,13 +23,20 @@ public final class LimelightMount {
     /** Extra drop before an UP cell counts as DOWN again. */
     public static final double UP_HYSTERESIS_IN = 3;
 
-    /** Tag height (in) that counts as UP for turret tracking; lower when the cell was already UP. */
+    /**
+     * TeleOp / test OpModes: true (margin + hysteresis on). The turret AUTO sets it false so its raised / lowered
+     * cell decisions use exactly Basket up tag in, as before. Every OpMode sets it in init (it is static).
+     */
+    public static boolean teleOpVision = true;   // also the looser HiveMotion timing
+
+    /** Tag height (in) that counts as UP; with the margin on it is lower, and lower again when already UP. */
     public static double upThreshold(boolean wasUp) {
+        if (!teleOpVision) return BASKET_UP_TAG_HEIGHT_IN;
         return BASKET_UP_TAG_HEIGHT_IN - UP_MARGIN_IN - (wasUp ? UP_HYSTERESIS_IN : 0);
     }
 
-    /** Below this every seen tag of a cell = it is DOWN (lowered / tipped), clear of the UP band. */
-    public static double downThreshold() { return upThreshold(true) - 2; }
+    /** Below this every seen tag of a cell = it is LOWERED (the auto's lowered-cell check; unchanged). */
+    public static double downThreshold() { return BASKET_UP_TAG_HEIGHT_IN - 4; }
 
     private LimelightMount() { }
 

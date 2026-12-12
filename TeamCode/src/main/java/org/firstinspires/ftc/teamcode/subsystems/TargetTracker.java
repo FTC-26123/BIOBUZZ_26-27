@@ -92,7 +92,7 @@ public final class TargetTracker {
         updatedAt = nowSec;
 
         List<LLResultTypes.FiducialResult> raw = null;
-        if (frame != null && frame.isValid() && frame.getStaleness() <= ShotConfig.MAX_FRAME_AGE_MS
+        if (frame != null && frame.isValid() && frame.getStaleness() <= (LimelightMount.teleOpVision ? ShotConfig.MAX_FRAME_AGE_MS : 150)
                 && (InSimulator.YES || frame.getPipelineIndex() == ShotConfig.APRILTAG_PIPELINE)) {
             raw = frame.getFiducialResults();
         }

@@ -51,6 +51,7 @@ public class TeleOp_ShotTable extends OpMode {
     @Override
     public void init() {
         RobotSettings.ensureLoaded();
+        org.firstinspires.ftc.teamcode.subsystems.LimelightMount.teleOpVision = true;   // UP-cell margin on (the turret auto turns it off)
         intake.init(hardwareMap);
         shooter.init(hardwareMap, intake);
         drive.init(hardwareMap);

@@ -140,7 +140,8 @@ public final class Turret {
     private boolean manualActive;
     private double manualTarget, lastManualTime, pastLimitSince = Double.NaN;
     // Search
-    private double searchTarget = Double.NaN, searchLookStart = Double.NaN, searchTagsSince = Double.NaN;
+    private double searchTarget = Double.NaN, searchLookStart = Double.NaN, searchTagsSince = Double.NaN,
+            searchStepStart;
     private int searchDirection = 1;
 
     /** Motor "turret", the battery sensor and, when "Use limit switches" is on, "turretCW" and "turretCCW". */
@@ -695,7 +696,8 @@ public final class Turret {
     public String cameraText() {
         TargetTracker t = lastTracker;
         if (t == null || nowSec() - t.updatedAt() > 0.5) {
-            return "NO FRAMES: Limelight not running, unplugged, or not on pipeline " + ShotConfig.APRILTAG_PIPELINE;
+            return "NO FRESH FRAMES: Limelight not running / unplugged, not on pipeline "
+                    + ShotConfig.APRILTAG_PIPELINE + ", or frames too old";
         }
         String ours = lastBlue ? "blue 38-45" : "red 30-37";
         if (t.getFrameTagCount() == 0) return "no tags in view";
@@ -731,8 +733,11 @@ public final class Turret {
         if (!Double.isFinite(searchTarget)) {
             searchTarget = TurretMath.clamp(angle, lo, hi);
             searchLookStart = Double.NaN;
+            searchStepStart = now;
         }
-        boolean arrived = Math.abs(angle - searchTarget) <= 4 && Math.abs(getSpeedDegreesPerSecond()) < 15;
+        // Arrived, or (untuned / sticky turret that never gets within 4 deg) stopped moving after the step.
+        boolean still = Math.abs(getSpeedDegreesPerSecond()) < 15;
+        boolean arrived = still && (Math.abs(angle - searchTarget) <= 4 || now - searchStepStart > 1.5);
         if (arrived && !Double.isFinite(searchLookStart)) searchLookStart = now;
         boolean ours = now - ourTagsSeenAt < 0.3;
         if (!ours) {
@@ -747,6 +752,7 @@ public final class Turret {
             if (searchDirection < 0 && searchTarget <= lo + 0.5) searchDirection = 1;
             searchTarget = TurretMath.clamp(searchTarget + searchDirection * step, lo, hi);
             searchLookStart = Double.NaN;
+            searchStepStart = now;
         }
         manualActive = false;
         driveTo(searchTarget, 0);

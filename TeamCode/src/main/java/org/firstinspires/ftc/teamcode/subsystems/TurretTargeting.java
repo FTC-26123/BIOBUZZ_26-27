@@ -18,16 +18,17 @@ import java.util.Deque;
  *   <li>Latency: every camera frame is matched to where the robot and turret were when the picture was TAKEN
  *       (a 0.4 s history of pose and turret angle), not where they are now, so driving does not drag the aim.</li>
  *   <li>Each frame's cell centre comes from {@link TargetTracker} (each tag's own position and known offset).</li>
- *   <li>The field position is smoothed, and a jump of more than 20 in in one frame is ignored as a bad read.</li>
+ *   <li>The field position is smoothed, and a jump of more than 20 in (auto: 16) in one frame is ignored as a bad read.</li>
  *   <li>Only a stable, raised cell is used (HiveMotion), and the target is dropped if the cell drops or tips.</li>
  * </ul>
  */
 public final class TurretTargeting {
-    private static final double MAX_FRAME_AGE_SEC = 0.25;
+    // TeleOp (LimelightMount.teleOpVision) is looser; the turret AUTO keeps the values its routes were tested with.
+    private static double maxFrameAgeSec() { return LimelightMount.teleOpVision ? 0.25 : 0.18; }
     /** How long after the last good frame the camera still counts as "seeing" the cell. */
-    public static final double MAX_TARGET_AGE_SEC = 0.45;
+    public static double maxTargetAgeSec() { return LimelightMount.teleOpVision ? 0.45 : 0.30; }
     private static final double FILTER_SEC = 0.075;
-    private static final double MAX_TARGET_STEP_IN = 20;
+    private static double maxTargetStepIn() { return LimelightMount.teleOpVision ? 20 : 16; }
     private static final double HISTORY_SEC = 0.4;
 
     private final Deque<Sample> history = new ArrayDeque<>();
@@ -83,7 +84,7 @@ public final class TurretTargeting {
         double stamp = frame.getTimestamp();
         double age = (frame.getStaleness() + frame.getCaptureLatency() + frame.getTargetingLatency()) * 0.001;
         if (!Double.isFinite(stamp) || !Double.isFinite(age) || stamp == lastFrame || age < 0
-                || age > MAX_FRAME_AGE_SEC) {
+                || age > maxFrameAgeSec()) {
             return;
         }
         Sample sample = captureSample(now - age);
@@ -106,11 +107,11 @@ public final class TurretTargeting {
 
         int cell = tracker.getBasketFirstTag();
         double dt = sample.time - lastObservation;
-        if (cell != targetCell || dt > MAX_TARGET_AGE_SEC) {
+        if (cell != targetCell || dt > maxTargetAgeSec()) {
             targetX = seenX;
             targetY = seenY;
         } else {
-            if (Math.hypot(seenX - targetX, seenY - targetY) > MAX_TARGET_STEP_IN) return;
+            if (Math.hypot(seenX - targetX, seenY - targetY) > maxTargetStepIn()) return;
             double gain = 1 - Math.exp(-dt / FILTER_SEC);
             targetX += gain * (seenX - targetX);
             targetY += gain * (seenY - targetY);
@@ -187,9 +188,9 @@ public final class TurretTargeting {
 
     public int targetCell() { return targetCell; }
 
-    /** The camera saw the (stable) cell within the last {@link #MAX_TARGET_AGE_SEC}. */
+    /** The camera saw the (stable) cell within the last {@link #maxTargetAgeSec()}. */
     public boolean seesTarget(double now) {
-        return now - lastObservation <= MAX_TARGET_AGE_SEC && hiveMotion.state(now) == HiveMotion.State.STABLE;
+        return now - lastObservation <= maxTargetAgeSec() && hiveMotion.state(now) == HiveMotion.State.STABLE;
     }
 
     public boolean isStableCell(int expectedFirstTag, double now) {

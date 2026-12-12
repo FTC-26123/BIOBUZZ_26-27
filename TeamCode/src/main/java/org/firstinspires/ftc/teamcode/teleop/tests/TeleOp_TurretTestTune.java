@@ -65,6 +65,7 @@ public final class TeleOp_TurretTestTune extends OpMode {
     @Override
     public void init() {
         RobotSettings.ensureLoaded();
+        org.firstinspires.ftc.teamcode.subsystems.LimelightMount.teleOpVision = true;   // UP-cell margin on (the turret auto turns it off)
         buildTurret();
         try {
             follower = Constants.create(hardwareMap);

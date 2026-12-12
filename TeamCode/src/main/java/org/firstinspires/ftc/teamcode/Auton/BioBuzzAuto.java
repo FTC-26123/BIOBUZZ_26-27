@@ -111,6 +111,7 @@ public class BioBuzzAuto extends OpMode {
         shooter.init(hardwareMap, intake);
         shooter.setMinimumBetweenBallsSeconds(AutoConfig.BETWEEN_BALLS_SEC);
         mechanismsReady = true;
+        org.firstinspires.ftc.teamcode.subsystems.LimelightMount.teleOpVision = false;   // strict auto vision, as before
         cameraReady = AutoConfig.USE_CAMERA && ShotConfig.AUTO_SHOT_ENABLED
                 && limelight.initSafely(hardwareMap, ShotConfig.APRILTAG_PIPELINE);
         started = false;

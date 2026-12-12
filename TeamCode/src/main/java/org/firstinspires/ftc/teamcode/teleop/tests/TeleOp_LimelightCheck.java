@@ -53,6 +53,7 @@ public class TeleOp_LimelightCheck extends OpMode {
     @Override
     public void init() {
         RobotSettings.ensureLoaded();
+        LimelightMount.teleOpVision = true;   // UP-cell margin on (the turret auto turns it off)
         cameraReady = limelight.initSafely(hardwareMap, ShotConfig.APRILTAG_PIPELINE);
         leds.init(hardwareMap);
         if (cameraReady) limelight.start();

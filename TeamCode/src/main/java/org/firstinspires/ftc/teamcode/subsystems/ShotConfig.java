@@ -53,7 +53,7 @@ public final class ShotConfig {
     public static int APRILTAG_PIPELINE = 1;
 
     /** Camera frames older than this are ignored (milliseconds). */
-    public static final double MAX_FRAME_AGE_MS = 200;
+    public static final double MAX_FRAME_AGE_MS = 200;   // TeleOp; the turret auto keeps 150
 
     /** After the tags leave the picture, the last distance is still trusted for this long (seconds). */
     public static final double DISTANCE_HOLD_SEC = 1.0;

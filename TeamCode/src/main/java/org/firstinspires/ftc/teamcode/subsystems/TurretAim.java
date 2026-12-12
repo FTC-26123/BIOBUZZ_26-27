@@ -31,6 +31,7 @@ public final class TurretAim {
 
     /** Call in init(). */
     public void init(HardwareMap hardwareMap) {
+        LimelightMount.teleOpVision = true;   // TeleOp: UP-cell margin on (the auto turns it off)
         DcMotorEx motor = hardwareMap.tryGet(DcMotorEx.class, "turret");
         if (motor == null) return;
         try {

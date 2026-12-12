@@ -250,6 +250,7 @@ public abstract class TurretTwoTipAuto extends OpMode {
         // Re-use a zero remembered since power-on (earlier OpMode or a limit switch); otherwise the turret is zeroed
         // here, so it must point straight forward now. Y re-zeros here at any time during INIT.
         if (turret != null) turret.initZero();
+        org.firstinspires.ftc.teamcode.subsystems.LimelightMount.teleOpVision = false;   // raised / lowered cell: exactly Basket up tag in
         camera.initSafely(hardwareMap, ShotConfig.APRILTAG_PIPELINE);
         // A fresh simulator run starts at physical zero. The robot uses the driver's marked zero.
         if (InSimulator.YES && turret != null) turret.setForwardZero();
