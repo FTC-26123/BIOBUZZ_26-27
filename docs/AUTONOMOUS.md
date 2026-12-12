@@ -22,7 +22,7 @@ and it faces the Hive. Point the turret straight forward before INIT. INIT shows
 
 **Parking.** The robot always enters the zone from the side it started on. UP robots come from below, front first;
 DOWN robots come from above. It drives a slow, straight slide until the bumper is `PARK_DEPTH_IN` (7 in) inside the
-zone, stops `PARK_WALL_GAP_IN` (4.5 in) from the wall, and stays in its own half. A teammate may already be parked in
+zone, stops `PARK_WALL_GAP_IN` (6.5 in) from the side wall, and stays in its own half. A teammate may already be parked in
 the other half.
 
 **Time.** Each loop first checks whether the robot must leave now to be parked by 29.5 s. If so it parks, whatever it

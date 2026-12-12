@@ -37,7 +37,7 @@ public final class AutoConfig {
     /** true = flywheel speed follows the distance to the Hive (shot model + shot table), like the TeleOps. */
     public static boolean USE_DISTANCE_SPEED = true;
     /** Wait after each ball, at speed, before feeding the next one (seconds). */
-    public static double BETWEEN_BALLS_SEC = 0.5;
+    public static double BETWEEN_BALLS_SEC = 0.8;
     /**
      * Feeding with no ball counted for this long: the feed is restarted (a ball stuck at the gate, a missed count),
      * up to FEED_RETRIES times. Only then is the robot taken to be empty. A volley has no time limit of its own:
@@ -119,7 +119,7 @@ public final class AutoConfig {
     // PARKING (just barely into the zone, entered from the side we started on, never touching the wall)
     // =====================================================================
     /** Gap between the robot's side and the loading-zone wall when parked (inches). */
-    public static double PARK_WALL_GAP_IN = 4.5;
+    public static double PARK_WALL_GAP_IN = 6.5;
     /** How far the robot's leading bumper goes past the zone's edge (inches). Small = "just barely in". */
     public static double PARK_DEPTH_IN = 7.0;
     /** Length of the slow, straight slide into the zone (inches). */

@@ -72,8 +72,8 @@ public final class AutoField {
     public static final double GARDEN_BALL_Y = 1.4, BALL_R = 1.4;
 
     // ------------------------------------------------------------------ corridor points left of the frame
-    /** Lane up the left side of the frame (centre x): 5 in from the metal, clear of a robot parked in the zone. */
-    public static final double LANE_X = 31.0;
+    /** Lane up the left side of the frame (centre x): 4 in from the metal, clear of a robot parked in the zone. */
+    public static final double LANE_X = 32.0;
     static final double[] BOTTOM_CORNER = {24.0, 30.0};
     static final double[] TURN_SPOT = {24.0, 72.0};
     static final double LANE_LOW_Y = 80.0, LANE_TOP_Y = 112.0;
@@ -195,9 +195,11 @@ public final class AutoField {
                 if (y > TOP_CORNER[1] + 2) out.add(wp("Straight off the wall", x, TOP_CORNER[1], deg));
                 if (x > LANE_X + 1 || y > LANE_TOP_Y + 1) out.add(wp("To the left lane", LANE_X, LANE_TOP_Y, laneDeg));
                 out.add(wp("Down the left lane", LANE_X, LANE_LOW_Y, laneDeg));
+                if (laneDeg != 90) out.add(wp("Step away from the frame", TURN_SPOT[0] + 2, LANE_LOW_Y, laneDeg));
                 out.add(wp("Turn to face the zone", TURN_SPOT[0], TURN_SPOT[1], 90));
             } else if (left && !bottom) {
                 if (y > LANE_LOW_Y) out.add(wp("Down the left lane", LANE_X, LANE_LOW_Y, laneDeg));
+                if (laneDeg != 90) out.add(wp("Step away from the frame", TURN_SPOT[0] + 2, LANE_LOW_Y, laneDeg));
                 out.add(wp("Turn to face the zone", TURN_SPOT[0], TURN_SPOT[1], 90));
             } else {
                 double turn = Math.abs(wrapDeg(deg - 90));

@@ -416,7 +416,7 @@ public final class RobotSettings {
                 () -> AutoConfig.ROBOT_LENGTH_IN, v -> AutoConfig.ROBOT_LENGTH_IN = v);
         num(g, "Robot width in", 0.25, 12, 18.5, "Side to side",
                 () -> AutoConfig.ROBOT_WIDTH_IN, v -> AutoConfig.ROBOT_WIDTH_IN = v);
-        num(g, "Wall gap in", 0.25, 0.5, 6, "Robot side to the wall when parked",
+        num(g, "Wall gap in", 0.25, 0.5, 12, "Robot side to the side wall when parked (zone is 9.75 in wide)",
                 () -> AutoConfig.PARK_WALL_GAP_IN, v -> AutoConfig.PARK_WALL_GAP_IN = v);
         num(g, "Depth in zone in", 0.25, 0.5, 12, "Bumper this far past the zone edge (just barely in)",
                 () -> AutoConfig.PARK_DEPTH_IN, v -> AutoConfig.PARK_DEPTH_IN = v);
