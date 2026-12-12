@@ -276,12 +276,14 @@ public final class RobotSettings {
                 () -> Turret.MOVING_SHOT_LEAD, v -> Turret.MOVING_SHOT_LEAD = v);
         num(g, "Ball speed in per s", 10, 50, 1500, "Ball speed along the floor, for the moving shot lead",
                 () -> Turret.BALL_SPEED_IN_PER_SEC, v -> Turret.BALL_SPEED_IN_PER_SEC = v);
-        bool(g, "Search when lost", "Match TeleOp: sweep slowly to find our cell before it has been seen",
+        bool(g, "Search when lost", "Turn, stop and look, step by step, to find our cell before it has been seen",
                 () -> Turret.SEARCH_WHEN_LOST, v -> Turret.SEARCH_WHEN_LOST = v);
         num(g, "Search range deg", 5, 10, 340, "Sweep this far each side of forward (stays inside the limits)",
                 () -> Turret.SEARCH_RANGE_DEG, v -> Turret.SEARCH_RANGE_DEG = v);
-        num(g, "Search deg per s", 5, 10, 180, "Sweep speed (too fast blurs the tags)",
-                () -> Turret.SEARCH_DEG_PER_SEC, v -> Turret.SEARCH_DEG_PER_SEC = v);
+        num(g, "Search step deg", 5, 5, 90, "Turn this far, then stop and look (camera sees about 50 deg across)",
+                () -> Turret.SEARCH_STEP_DEG, v -> Turret.SEARCH_STEP_DEG = v);
+        num(g, "Search look s", 0.1, 0.2, 3, "Stop this long at each spot so the camera can read the tags",
+                () -> Turret.SEARCH_LOOK_SEC, v -> Turret.SEARCH_LOOK_SEC = v);
         num(g, "Motor ticks per rev", 0.1, 1, 10000, "Encoder counts per motor output turn (117 RPM: 1425.1)",
                 () -> Turret.MOTOR_TICKS_PER_REV, v -> Turret.MOTOR_TICKS_PER_REV = v);
         num(g, "Motor gear teeth", 1, 1, 500, "Teeth on the gear on the turret motor",

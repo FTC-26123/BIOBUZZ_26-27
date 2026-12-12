@@ -32,6 +32,9 @@ public final class TurretTargeting {
 
     private final Deque<Sample> history = new ArrayDeque<>();
     private final TargetTracker tracker = new TargetTracker();
+
+    /** The tag tracker (latest frame's tags). */
+    public TargetTracker tracker() { return tracker; }
     private final HiveMotion hiveMotion = new HiveMotion();
 
     private int targetCell = -1;

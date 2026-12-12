@@ -80,6 +80,7 @@ public final class TeleOp_TurretTestTune extends OpMode {
         try {
             if (turret != null) turret.stop();
             turret = new Turret(hardwareMap);
+            turret.setSearchEnabled(true);   // tracking (LT): step-and-look search until our cell is seen
             turret.initZero();   // remembered from a limit switch, else the turret points forward at INIT
             setupError = null;
         } catch (RuntimeException error) {
@@ -256,6 +257,9 @@ public final class TeleOp_TurretTestTune extends OpMode {
                 : "TRACKING (Limelight only, no Pinpoint)") : Turret.kP > 0 ? "PID"
                 : "PLAIN POWER (kP is 0: tune it on the TUNE screen)");
         telemetry.addData("Status", turret.getStatus());
+        if (tracking && !turret.wrongAllianceWarning().isEmpty()) {
+            telemetry.addLine("!! " + turret.wrongAllianceWarning() + " (X = blue, B = red in INIT) !!");
+        }
         double angle = turret.getAngleDegrees(), target = turret.getTargetDegrees();
         telemetry.addData("Angle / target", "%.1f / %.1f deg   (+ = left, - = right)", angle, target);
         telemetry.addData("Limits", "LEFT %.0f deg | RIGHT %.0f deg | room left %.0f deg",

@@ -53,7 +53,8 @@ public final class TargetTracker {
     /** Where each visible tag says the cluster centre is (its own position minus its known offset), inches. */
     private double[] tagCentreForwardIn = new double[0], tagCentreRightIn = new double[0];
     private double centreSpreadInches = Double.NaN;
-    private int otherAllianceTags = 0, frameTags = 0;
+    private int otherAllianceTags = 0, frameTags = 0, wrongAllianceTags = 0;
+    private double updatedAt = Double.NEGATIVE_INFINITY;
 
     /** One visible tag of ours, in the robot frame. */
     private static final class Tag {
@@ -85,7 +86,8 @@ public final class TargetTracker {
         tagCentreForwardIn = new double[0];
         tagCentreRightIn = new double[0];
         centreSpreadInches = Double.NaN;
-        otherAllianceTags = frameTags = 0;
+        otherAllianceTags = frameTags = wrongAllianceTags = 0;
+        updatedAt = nowSec;
 
         List<LLResultTypes.FiducialResult> raw = null;
         if (frame != null && frame.isValid() && frame.getStaleness() <= ShotConfig.MAX_FRAME_AGE_MS
@@ -103,6 +105,8 @@ public final class TargetTracker {
                 int index = r.getFiducialId() - first;
                 if (index < 0 || index >= cells * per) {
                     otherAllianceTags++;   // not ours: never used
+                    int otherIndex = r.getFiducialId() - (blue ? ShotConfig.RED_FIRST_TAG : ShotConfig.BLUE_FIRST_TAG);
+                    if (otherIndex >= 0 && otherIndex < cells * per) wrongAllianceTags++;
                     continue;
                 }
                 double[] pos = robotFrameInches(r.getTargetPoseCameraSpace(), lensForward, lensRight);
@@ -284,6 +288,12 @@ public final class TargetTracker {
 
     /** Tags in the last frame that belong to the other alliance (ignored). */
     public int getOtherAllianceTagCount() { return otherAllianceTags; }
+
+    /** Tags of the OTHER alliance's cells in the last frame (a wrong-TeleOp hint when ours are never seen). */
+    public int getWrongAllianceTagCount() { return wrongAllianceTags; }
+
+    /** The nowSec of the last update (the last frame looked at). */
+    public double updatedAt() { return updatedAt; }
 
     /** All tags the Limelight reported in the last frame. */
     public int getFrameTagCount() { return frameTags; }

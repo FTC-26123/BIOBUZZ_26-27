@@ -88,7 +88,9 @@ public final class Turret {
     public static double BALL_SPEED_IN_PER_SEC = 300;
     /** Match TeleOp: sweep slowly to find our cell when it has not been seen yet. */
     public static boolean SEARCH_WHEN_LOST = true;
-    public static double SEARCH_RANGE_DEG = 120, SEARCH_DEG_PER_SEC = 60;
+    public static double SEARCH_RANGE_DEG = 120;
+    /** Search turns this far, then STOPS and looks for SEARCH_LOOK_SEC (the camera cannot read tags while turning). */
+    public static double SEARCH_STEP_DEG = 35, SEARCH_LOOK_SEC = 0.7;
     /** Inches, turret pivot from the robot centre. The lens position from the pivot is in LimelightMount. */
     public static double PIVOT_FORWARD_IN = 0, PIVOT_LEFT_IN = 0;
     /** Pose timing: how far ahead the robot pose is projected (control-loop latency). */
@@ -138,7 +140,7 @@ public final class Turret {
     private boolean manualActive;
     private double manualTarget, lastManualTime, pastLimitSince = Double.NaN;
     // Search
-    private double searchTarget = Double.NaN, lastSearchTime;
+    private double searchTarget = Double.NaN, searchLookStart = Double.NaN, searchTagsSince = Double.NaN;
     private int searchDirection = 1;
 
     /** Motor "turret", the battery sensor and, when "Use limit switches" is on, "turretCW" and "turretCCW". */
@@ -540,6 +542,7 @@ public final class Turret {
         visionKnown = false;
         targeting.record(now, pose.x(), pose.y(), pose.heading(), Math.toRadians(getAngleDegrees()), blue);
         targeting.observe(frame, blue, now);
+        noteTags(targeting.tracker(), blue, now);
 
         boolean visible = targeting.seesTarget(now);
         boolean known = targeting.hasTarget();
@@ -616,6 +619,7 @@ public final class Turret {
                     && age <= VISION_MAX_FRAME_AGE_SEC) {
                 lastVisionFrame = stamp;
                 visionTracker.update(frame, blue, now, LimelightMount.FORWARD_METERS, LimelightMount.RIGHT_METERS);
+                noteTags(visionTracker, blue, now);
                 if (visionTracker.isVisible() && visionTracker.isCellUp()) {
                     // Error to the RIGHT means turn clockwise (negative angle), from where it pointed back then.
                     double seen = angleAt(now - age) - visionTracker.getAimErrorDeg();
@@ -673,29 +677,62 @@ public final class Turret {
     /** True while aiming from the Limelight alone (no odometry). */
     public boolean isLimelightOnly() { return visionKnown; }
 
-    /** Slow sweep across +/- SEARCH_RANGE_DEG (inside the limits) until the camera finds our cell. */
+    // ---------------------- tags seen (search pauses, wrong-alliance hint) ----------------------
+    private double ourTagsSeenAt = Double.NEGATIVE_INFINITY, wrongTagsSeenAt = Double.NEGATIVE_INFINITY;
+    private boolean lastBlue;
+
+    private void noteTags(TargetTracker tracker, boolean blue, double now) {
+        lastBlue = blue;
+        if (now - tracker.updatedAt() > 0.3) return;   // no fresh frame
+        if (tracker.isVisible()) ourTagsSeenAt = now;
+        if (tracker.getWrongAllianceTagCount() > 0) wrongTagsSeenAt = now;
+    }
+
+    /**
+     * Shown when the camera sees only the OTHER alliance's tags: probably the wrong TeleOp (or alliance picked in
+     * INIT). Empty otherwise.
+     */
+    public String wrongAllianceWarning() {
+        double now = nowSec();
+        if (now - wrongTagsSeenAt > 1.0 || now - ourTagsSeenAt < 2.0) return "";
+        return lastBlue ? "Seeing only RED tags, but this is BLUE. Wrong TeleOp / alliance?"
+                : "Seeing only BLUE tags, but this is RED. Wrong TeleOp / alliance?";
+    }
+
+    /**
+     * Step-and-look search across +/- SEARCH_RANGE_DEG (inside the limits): it first looks where it is, then turns
+     * SEARCH_STEP_DEG, stops and looks again for SEARCH_LOOK_SEC (the camera cannot read tags while turning). While
+     * any of our tags are in view it keeps still (up to 3 s) so the cell can be confirmed.
+     */
     private void search(double now) {
         outOfReach = false;
         double lo = Math.max(minDegrees(), -SEARCH_RANGE_DEG), hi = Math.min(maxDegrees(), SEARCH_RANGE_DEG);
         double angle = getAngleDegrees();
         if (!Double.isFinite(searchTarget)) {
             searchTarget = TurretMath.clamp(angle, lo, hi);
-            lastSearchTime = now;
+            searchLookStart = Double.NaN;
         }
-        double dt = Math.max(0, Math.min(0.1, now - lastSearchTime));
-        lastSearchTime = now;
-        searchTarget += searchDirection * SEARCH_DEG_PER_SEC * dt;
-        if (searchTarget >= hi) {
-            searchTarget = hi;
-            searchDirection = -1;
-        } else if (searchTarget <= lo) {
-            searchTarget = lo;
-            searchDirection = 1;
+        boolean arrived = Math.abs(angle - searchTarget) <= 4 && Math.abs(getSpeedDegreesPerSecond()) < 15;
+        if (arrived && !Double.isFinite(searchLookStart)) searchLookStart = now;
+        boolean ours = now - ourTagsSeenAt < 0.3;
+        if (!ours) {
+            searchTagsSince = Double.NaN;
+        } else if (!Double.isFinite(searchTagsSince)) {
+            searchTagsSince = now;
+        }
+        boolean holdForTags = ours && now - searchTagsSince < 3.0;
+        if (Double.isFinite(searchLookStart) && now - searchLookStart >= SEARCH_LOOK_SEC && !holdForTags) {
+            double step = Math.max(5, SEARCH_STEP_DEG);
+            if (searchDirection > 0 && searchTarget >= hi - 0.5) searchDirection = -1;
+            if (searchDirection < 0 && searchTarget <= lo + 0.5) searchDirection = 1;
+            searchTarget = TurretMath.clamp(searchTarget + searchDirection * step, lo, hi);
+            searchLookStart = Double.NaN;
         }
         manualActive = false;
-        driveTo(searchTarget, searchDirection * SEARCH_DEG_PER_SEC);
+        driveTo(searchTarget, 0);
         lastTargetDeg = Double.NaN;
-        status = "Searching for our cell";
+        status = !arrived ? "Searching: turning to the next spot"
+                : ours ? "Searching: our tags in view, checking the cell" : "Searching: stopped, looking";
     }
 
     /** How fast the aim is moving (deg/s, smoothed): the feedforward for keeping up while the robot turns. */
@@ -869,6 +906,8 @@ public final class Turret {
         telemetry.addData("Turret", "%s | %.0f deg -> %.0f | %s", getStatus(), getAngleDegrees(), targetDeg,
                 isAimed() ? "AIMED" : hasTarget() ? "turning" : "no target");
         if (USE_LIMIT_SWITCHES && !switches.message().isEmpty()) telemetry.addData("Turret switches", switches.message());
+        String wrong = wrongAllianceWarning();
+        if (!wrong.isEmpty()) telemetry.addLine("!! " + wrong + " !!");
     }
 
     public void stop() {

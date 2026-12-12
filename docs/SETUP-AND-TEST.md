@@ -190,8 +190,12 @@ What the tracking corrects for:
 - **Battery voltage:** turret power is scaled to 12 V.
 - **Moving shots:** the ball keeps the robot's speed, so it aims that far back from the target to be carried onto
   it. Set **Ball speed in per s** (Robot Settings > Turret, all settings) to the ball's speed along the floor.
-- **Not seen yet:** in the match TeleOps the turret sweeps slowly (+/-120 degrees, inside the limits) until it
-  finds our cell (**Search when lost**). The driver's stick always takes over.
+- **Not seen yet:** the turret first looks where it is, then turns 35 degrees, STOPS and looks for 0.7 s, and so
+  on (+/-120 degrees, inside the limits), because the camera cannot read tags while turning. With any of our tags
+  in view it holds still up to 3 s to confirm the cell. Settings: **Search when lost**, **Search range deg**,
+  **Search step deg**, **Search look s**. The driver's stick always takes over.
+- **Wrong TeleOp:** if the camera only sees the OTHER alliance's tags, the screen says
+  "Seeing only BLUE tags, but this is RED. Wrong TeleOp / alliance?" (or the reverse).
 
 ### 2g. Safety faults
 
