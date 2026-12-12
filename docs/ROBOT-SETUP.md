@@ -93,7 +93,7 @@ Each is one small method in the TeleOp file, with a comment above it listing alt
 | Presets and trim | `handleShooterSpeedControl` (the step size is Robot Settings > Shooter speeds > `Trim step`) |
 | Intake | `handleManualIntakeControl` |
 | Flower arm | `handleFlowerArm()` |
-| Autonomous menu | `init_loop()` in `Auton/BioBuzzAuto.java` |
+| Autonomous programs | `Auton/opmodes/` (plans in `Auton/`, paths in `Auton/AutoField.java`; see `docs/AUTONOMOUS.md`) |
 
 Two things work differently from before:
 - The fire trigger is **hold to fire**. It used to be tap to start, right bumper to stop.

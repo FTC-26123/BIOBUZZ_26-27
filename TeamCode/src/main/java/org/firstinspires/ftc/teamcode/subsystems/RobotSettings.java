@@ -345,99 +345,86 @@ public final class RobotSettings {
                 () -> TeleOpPositionHold.MAX_HOLD_POWER, v -> TeleOpPositionHold.MAX_HOLD_POWER = v);
 
         // ---------------- Autonomous ----------------
-        g = "Auto assumptions";
-        bool(g, "Swap start walls", "ON = UP side starts at the Basket 2 wall mark",
-                () -> AutoConfig.SWAP_START_WALLS, v -> AutoConfig.SWAP_START_WALLS = v);
-        bool(g, "Spin while waiting", "DOWN side keeps the flywheel spinning during the wait",
-                () -> AutoConfig.DOWN_SPIN_FLYWHEEL_WHILE_WAITING, v -> AutoConfig.DOWN_SPIN_FLYWHEEL_WHILE_WAITING = v);
-
         g = "Auto shooting";
         integer(g, "Balls", 0, 10, "Balls loaded before the match",
                 () -> AutoConfig.BALLS, v -> AutoConfig.BALLS = (int) v);
-        num(g, "Auton shooter speed", 25, 0, 2400, "Flywheel speed for every auton volley (UP and DOWN side)",
-                () -> AutoConfig.AUTO_SHOOTER_SPEED, v -> AutoConfig.AUTO_SHOOTER_SPEED = v);
-        bool(g, "Shoot from wall", "ON = stay on the wall and shoot from the start spot; OFF = drive to the shot mark",
-                () -> AutoConfig.SHOOT_FROM_WALL, v -> AutoConfig.SHOOT_FROM_WALL = v);
-        bool(g, "Camera shot speed", "ON = speed from the camera distance table instead of the fixed speed",
-                () -> AutoConfig.USE_CAMERA_SHOT_SPEED, v -> AutoConfig.USE_CAMERA_SHOT_SPEED = v);
+        num(g, "Fallback speed", 25, 0, 2400, "Flywheel speed until the camera/odometry distance gives one",
+                () -> AutoConfig.FALLBACK_SHOOTER_SPEED, v -> AutoConfig.FALLBACK_SHOOTER_SPEED = v);
+        bool(g, "Distance speed", "ON = flywheel speed from the distance (shot model + table), like TeleOp",
+                () -> AutoConfig.USE_DISTANCE_SPEED, v -> AutoConfig.USE_DISTANCE_SPEED = v);
         num(g, "Wait between balls s", 0.05, 0, 3, "Auto only: wait at speed after each ball before the next",
                 () -> AutoConfig.BETWEEN_BALLS_SEC, v -> AutoConfig.BETWEEN_BALLS_SEC = v);
-        num(g, "Shoot budget s", 0.5, 0, 30, "Longest time spent shooting (worst 4-ball time + 1.5)",
-                () -> AutoConfig.SHOOT_BUDGET_SEC, v -> AutoConfig.SHOOT_BUDGET_SEC = v);
+        num(g, "Volley max s", 0.5, 1, 20, "Longest one volley may take",
+                () -> AutoConfig.VOLLEY_MAX_SEC, v -> AutoConfig.VOLLEY_MAX_SEC = v);
         num(g, "No shot give up s", 0.25, 0, 10, "Feed open this long with no ball: assume empty",
                 () -> AutoConfig.NO_SHOT_GIVE_UP_SEC, v -> AutoConfig.NO_SHOT_GIVE_UP_SEC = v);
         num(g, "After last shot s", 0.05, 0, 3, "Flywheel keeps running after the last ball",
                 () -> AutoConfig.AFTER_LAST_SHOT_SEC, v -> AutoConfig.AFTER_LAST_SHOT_SEC = v);
-        num(g, "On mark in", 0.25, 0, 24, "Feeding allowed within this distance of the shot mark",
+        num(g, "On mark in", 0.25, 0, 24, "Standing shots: feed within this distance of the shot mark",
                 () -> AutoConfig.ON_MARK_INCHES, v -> AutoConfig.ON_MARK_INCHES = v);
-        num(g, "On mark deg", 0.5, 0, 45, "...and this angle",
-                () -> AutoConfig.ON_MARK_DEGREES, v -> AutoConfig.ON_MARK_DEGREES = v);
-        num(g, "Re-centre after s", 0.25, 0.25, 5, "Off the shot mark this long = drive back onto it",
-                () -> AutoConfig.ON_MARK_RECENTRE_SEC, v -> AutoConfig.ON_MARK_RECENTRE_SEC = v);
-        num(g, "Re-centres before relax", 1, 0, 20, "Then the looser on-mark window below is accepted",
-                () -> AutoConfig.ON_MARK_RECENTRES_BEFORE_RELAX, v -> AutoConfig.ON_MARK_RECENTRES_BEFORE_RELAX = (int) Math.round(v));
-        num(g, "Relaxed on-mark in", 0.5, 1, 24, "Looser position window after the re-centres",
-                () -> AutoConfig.ON_MARK_RELAXED_INCHES, v -> AutoConfig.ON_MARK_RELAXED_INCHES = v);
-        num(g, "Relaxed on-mark deg", 1, 1, 45, "Looser heading window after the re-centres",
-                () -> AutoConfig.ON_MARK_RELAXED_DEGREES, v -> AutoConfig.ON_MARK_RELAXED_DEGREES = v);
+        bool(g, "Shoot while moving", "ON = start feeding while still rolling onto the shot mark",
+                () -> AutoConfig.SHOOT_WHILE_MOVING, v -> AutoConfig.SHOOT_WHILE_MOVING = v);
+        num(g, "Moving shot radius in", 0.5, 0, 48, "Moving shots only this close to the mark",
+                () -> AutoConfig.MOVING_SHOT_RADIUS_IN, v -> AutoConfig.MOVING_SHOT_RADIUS_IN = v);
+        num(g, "Moving shot max in/s", 1, 0, 80, "...and slower than this",
+                () -> AutoConfig.MOVING_SHOT_MAX_IN_PER_SEC, v -> AutoConfig.MOVING_SHOT_MAX_IN_PER_SEC = v);
 
         g = "Auto camera";
-        bool(g, "Use camera", "OFF = autonomous never uses the Limelight",
-                () -> AutoConfig.USE_CAMERA, v -> AutoConfig.USE_CAMERA = v);
-        num(g, "Aim max deg", 0.5, 0, 45, "Camera may turn the robot at most this far",
-                () -> AutoConfig.CAMERA_AIM_MAX_DEG, v -> AutoConfig.CAMERA_AIM_MAX_DEG = v);
-        num(g, "Turn sign", 2, -1, 1, "+1 or -1. Flip if the camera turns the robot away",
-                () -> AutoConfig.CAMERA_TURN_SIGN, v -> AutoConfig.CAMERA_TURN_SIGN = v >= 0 ? 1 : -1);
-        num(g, "Camera wait s", 0.25, 0, 5, "Wait for the camera on arrival",
-                () -> AutoConfig.CAMERA_WAIT_SEC, v -> AutoConfig.CAMERA_WAIT_SEC = v);
-        num(g, "Aim give up s", 0.25, 0, 10, "Shoot on odometry if not lined up after this",
-                () -> AutoConfig.CAMERA_AIM_GIVE_UP_SEC, v -> AutoConfig.CAMERA_AIM_GIVE_UP_SEC = v);
-        num(g, "INIT check tol in", 0.5, 0.5, 24, "INIT Limelight check: allowed distance error from the start tile",
-                () -> AutoConfig.INIT_CHECK_DISTANCE_TOL_IN, v -> AutoConfig.INIT_CHECK_DISTANCE_TOL_IN = v);
-        bool(g, "Camera fix position", "Correct the odometry from the basket tags (step 9.6)",
-                () -> AutoConfig.CAMERA_FIX_POSITION, v -> AutoConfig.CAMERA_FIX_POSITION = v);
-        num(g, "Fix max in", 0.5, 0, 48, "Bigger corrections are not believed",
-                () -> AutoConfig.CAMERA_FIX_MAX_IN, v -> AutoConfig.CAMERA_FIX_MAX_IN = v);
-        num(g, "Fix min in", 0.1, 0, 12, "Smaller differences are ignored",
-                () -> AutoConfig.CAMERA_FIX_MIN_IN, v -> AutoConfig.CAMERA_FIX_MIN_IN = v);
-        integer(g, "Fix min tags", 1, 4, "Tags needed per frame",
-                () -> AutoConfig.CAMERA_FIX_MIN_TAGS, v -> AutoConfig.CAMERA_FIX_MIN_TAGS = (int) v);
-        integer(g, "Fix samples", 1, 50, "Still frames used",
-                () -> AutoConfig.CAMERA_FIX_SAMPLES, v -> AutoConfig.CAMERA_FIX_SAMPLES = (int) v);
-        num(g, "Fix spread in", 0.25, 0, 12, "Frames must agree within this",
-                () -> AutoConfig.CAMERA_FIX_SPREAD_IN, v -> AutoConfig.CAMERA_FIX_SPREAD_IN = v);
-        num(g, "Tag centre x m", 0.005, -2, 2, "Red: x of the middle of the tag row",
-                () -> AutoConfig.BASKET_TAG_CENTER_X_M, v -> AutoConfig.BASKET_TAG_CENTER_X_M = v);
-        num(g, "Tag row y m", 0.005, -2, 2, "Distance of the tag row from the centre line",
-                () -> AutoConfig.BASKET_TAG_Y_UP_M, v -> AutoConfig.BASKET_TAG_Y_UP_M = v);
-        for (int i = 0; i < AutoConfig.BASKET_TAG_OFFSETS_IN.length; i++) {
-            final int k = i;
-            num(g, "Tag " + (i + 1) + " offset in", 0.25, -30, 30, "Tag position along the row from its middle",
-                    () -> AutoConfig.BASKET_TAG_OFFSETS_IN[k], v -> AutoConfig.BASKET_TAG_OFFSETS_IN[k] = v);
-        }
-
-        g = "Auto DOWN side";
-        num(g, "Max wait s", 0.5, 0, 30, "Stop waiting for the tip at this time",
-                () -> AutoConfig.DOWN_MAX_WAIT_SEC, v -> AutoConfig.DOWN_MAX_WAIT_SEC = v);
-        num(g, "Basket up tag in", 0.5, 0, 100, "Tags higher than this = basket is UP",
+        num(g, "Basket up tag in", 0.5, 0, 100, "Tags higher than this = cell is UP (auto; TeleOp subtracts the margin)",
                 () -> LimelightMount.BASKET_UP_TAG_HEIGHT_IN, v -> LimelightMount.BASKET_UP_TAG_HEIGHT_IN = v);
         num(g, "Up cell margin in", 0.5, 0, 20, "Turret tracking: a cell counts as UP this much below Basket up tag in",
                 () -> LimelightMount.UP_MARGIN_IN, v -> LimelightMount.UP_MARGIN_IN = v);
-        num(g, "Tip confirm s", 0.05, 0, 3, "Basket must look UP this long",
+        bool(g, "Use camera", "OFF = autonomous never uses the Limelight",
+                () -> AutoConfig.USE_CAMERA, v -> AutoConfig.USE_CAMERA = v);
+        num(g, "Camera wait s", 0.25, 0, 5, "Wait for the camera at the mark before shooting on odometry",
+                () -> AutoConfig.CAMERA_WAIT_SEC, v -> AutoConfig.CAMERA_WAIT_SEC = v);
+        num(g, "Tip confirm s", 0.05, 0, 3, "Cell must look UP this long",
                 () -> AutoConfig.TIP_CONFIRM_SEC, v -> AutoConfig.TIP_CONFIRM_SEC = v);
-        num(g, "Shoot at s", 0.5, -1, 30, "DOWN side shoots from the wall at this time (-1 = never on the timer)",
-                () -> AutoConfig.DOWN_SHOOT_AT_SEC, v -> AutoConfig.DOWN_SHOOT_AT_SEC = v);
-        bool(g, "Camera tip shot", "ON = shoot as soon as the camera sees the tip; OFF = always wait for Shoot at s",
-                () -> AutoConfig.DOWN_WAIT_FOR_CAMERA_TIP, v -> AutoConfig.DOWN_WAIT_FOR_CAMERA_TIP = v);
-        num(g, "Min shoot s", 0.5, 0, 30, "Do not start shooting with less time than this",
-                () -> AutoConfig.MIN_SHOOT_SEC, v -> AutoConfig.MIN_SHOOT_SEC = v);
+        num(g, "Down confirm s", 0.05, 0, 3, "Cell must look DOWN this long",
+                () -> AutoConfig.DOWN_CONFIRM_SEC, v -> AutoConfig.DOWN_CONFIRM_SEC = v);
+        num(g, "Hive check s", 0.25, 0, 5, "Garden autons: look this long at the mark before deciding",
+                () -> AutoConfig.HIVE_CHECK_SEC, v -> AutoConfig.HIVE_CHECK_SEC = v);
+        bool(g, "Shoot if unknown", "Garden autons: cell not seen -> ON shoot anyway, OFF treat as not UP",
+                () -> AutoConfig.SHOOT_IF_HIVE_UNKNOWN, v -> AutoConfig.SHOOT_IF_HIVE_UNKNOWN = v);
+
+        g = "Auto DOWN side";
+        bool(g, "Spin while waiting", "Keep the flywheel spinning while waiting for the tip",
+                () -> AutoConfig.DOWN_SPIN_FLYWHEEL_WHILE_WAITING, v -> AutoConfig.DOWN_SPIN_FLYWHEEL_WHILE_WAITING = v);
+        num(g, "Park anyway at s", 0.5, 0, 30, "From this time: stop waiting/shooting and park",
+                () -> AutoConfig.DOWN_PARK_ANYWAY_AT_SEC, v -> AutoConfig.DOWN_PARK_ANYWAY_AT_SEC = v);
+
+        g = "Auto garden";
+        integer(g, "First volley", 0, 4, "Balls shot before going to the garden",
+                () -> AutoConfig.GARDEN_FIRST_VOLLEY, v -> AutoConfig.GARDEN_FIRST_VOLLEY = (int) v);
+        integer(g, "Garden balls", 1, 4, "Balls taken from the garden",
+                () -> AutoConfig.GARDEN_BALLS, v -> AutoConfig.GARDEN_BALLS = (int) v);
+        num(g, "Intake mouth in", 0.25, 4, 18, "Width of the intake opening",
+                () -> AutoConfig.INTAKE_MOUTH_WIDTH_IN, v -> AutoConfig.INTAKE_MOUTH_WIDTH_IN = v);
+        num(g, "Intake reach in", 0.25, 0, 8, "Rollers reach this far in front of the bumper",
+                () -> AutoConfig.INTAKE_REACH_IN, v -> AutoConfig.INTAKE_REACH_IN = v);
+        num(g, "Pass speed in/s", 0.5, 2, 30, "Speed of the slow pass over the garden",
+                () -> AutoConfig.GARDEN_SWEEP_IN_PER_SEC, v -> AutoConfig.GARDEN_SWEEP_IN_PER_SEC = v);
+        num(g, "Dwell s", 0.1, 0, 3, "Intake keeps running this long after the pass",
+                () -> AutoConfig.GARDEN_DWELL_SEC, v -> AutoConfig.GARDEN_DWELL_SEC = v);
+
+        g = "Auto parking";
+        num(g, "Robot length in", 0.25, 12, 18.5, "Front bumper to back bumper",
+                () -> AutoConfig.ROBOT_LENGTH_IN, v -> AutoConfig.ROBOT_LENGTH_IN = v);
+        num(g, "Robot width in", 0.25, 12, 18.5, "Side to side",
+                () -> AutoConfig.ROBOT_WIDTH_IN, v -> AutoConfig.ROBOT_WIDTH_IN = v);
+        num(g, "Wall gap in", 0.25, 0.5, 6, "Robot side to the wall when parked",
+                () -> AutoConfig.PARK_WALL_GAP_IN, v -> AutoConfig.PARK_WALL_GAP_IN = v);
+        num(g, "Depth in zone in", 0.25, 0.5, 12, "Bumper this far past the zone edge (just barely in)",
+                () -> AutoConfig.PARK_DEPTH_IN, v -> AutoConfig.PARK_DEPTH_IN = v);
+        num(g, "Slide speed in/s", 1, 3, 40, "Speed of the slow straight slide into the zone",
+                () -> AutoConfig.PARK_SLIDE_IN_PER_SEC, v -> AutoConfig.PARK_SLIDE_IN_PER_SEC = v);
 
         g = "Auto timing";
         num(g, "Park by s", 0.1, 0, 30, "Must be parked by this time",
                 () -> AutoConfig.PARK_BY_SEC, v -> AutoConfig.PARK_BY_SEC = v);
         num(g, "Hard stop s", 0.1, 0, 30, "Everything off at this time",
                 () -> AutoConfig.HARD_STOP_SEC, v -> AutoConfig.HARD_STOP_SEC = v);
-        num(g, "Park margin s", 0.1, 0, 5, "Extra time on top of the drive to the slot",
+        num(g, "Park margin s", 0.1, 0, 5, "Extra time on top of the drive to the zone",
                 () -> AutoConfig.PARK_MARGIN_SEC, v -> AutoConfig.PARK_MARGIN_SEC = v);
         num(g, "Leg late s", 0.5, 0, 15, "A slow drive leg accepts a wider arrival window after this",
                 () -> AutoConfig.LEG_LATE_SEC, v -> AutoConfig.LEG_LATE_SEC = v);

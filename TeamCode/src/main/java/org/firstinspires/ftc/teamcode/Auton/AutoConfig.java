@@ -1,183 +1,123 @@
 package org.firstinspires.ftc.teamcode.Auton;
 
 /**
- * Every setting for the one autonomous program, {@link BioBuzzAuto}. The numbers here are only the DEFAULTS:
- * change them on the robot with the "Robot Settings" OpMode (saved on the Control Hub, no rebuild). Setup notes: NOTES/ROBOT-SETUP.md, step 9.
+ * Every setting for the autonomous programs. The numbers here are only the DEFAULTS: most can be changed on the
+ * robot with the "Robot Settings" OpMode (groups "Auto ..."), saved on the Control Hub, no rebuild.
  *
  * <p>Words used here:
  * <ul>
- *   <li>UP side   = we start next to the basket that is already raised, so we can shoot straight away.</li>
- *   <li>DOWN side = we start next to the basket that is down; we wait for the other side to tip it up.</li>
+ *   <li>UP side   = we start on the wall in front of our Hive cell that is raised at the start (the "Basket 1"
+ *       end, next to our garden). Every UP-side auton starts from the same spot: {@link AutoField#UP_START}.</li>
+ *   <li>DOWN side = we start on the opposite wall, in front of our cell that is down at the start. Every
+ *       DOWN-side auton starts from the same spot: {@link AutoField#DOWN_START}.</li>
  * </ul>
+ * All field positions are in {@link AutoField}; the autons themselves are in {@code Auton/opmodes}.
  */
 public final class AutoConfig {
     private AutoConfig() { }
 
-    // Alliance, side and plan are no longer chosen here: each one has its own OpMode in Auton/opmodes.
-    // Still used by the single menu auton on this branch (removed with the auton rework).
-    public static boolean DEFAULT_BLUE = true;
-    public static boolean DEFAULT_UP_SIDE = true;
-    /** 0 = shoot + park, 1 = park only. */
-    public static int DEFAULT_PLAN = 0;
-
-    /**
-     * Every auton starts with the robot's back TOUCHING THE WALL, in the wall tile in front of the cell: in the middle
-     * of the tile, or, if that would come closer than START_POT_CLEARANCE_IN (inches) to a fixed flower pot, in the
-     * corner of the tile (robot side on a tile seam) that keeps clear of it. See SideRoute.startTile.
-     */
-    public static double START_POT_CLEARANCE_IN = 1.0;
-    /** MEASURE: from the back of the robot (the face that touches the wall at the start) to the robot's centre (inches). */
-    public static double ROBOT_BACK_TO_CENTER_IN = 9.0;
+    // =====================================================================
+    // ROBOT SIZE (used for parking against the wall and for the garden pickup)
+    // =====================================================================
+    /** MEASURE: robot length, front bumper to back bumper (inches). */
+    public static double ROBOT_LENGTH_IN = 18.0;
+    /** MEASURE: robot width, side to side (inches). */
+    public static double ROBOT_WIDTH_IN = 16.0;
 
     // =====================================================================
-    // ASSUMPTIONS YOU CAN CHANGE
-    // Each one is a guess made without the robot. Check them on the field (NOTES/ROBOT-SETUP.md, step 9.2)
-    // and change the value here; the program follows whatever is set.
-    // =====================================================================
-
-    /**
-     * ASSUMPTION 1 - which wall is the UP side.
-     * false = the UP side starts at the old "Basket 1" wall mark and the DOWN side at the old "Basket 2" wall
-     *         mark (how the earlier programs were set up).
-     * true  = the other way round: the UP side starts at the "Basket 2" wall mark and the DOWN side at the
-     *         "Basket 1" wall mark. Start mark, shot mark, parking slot and basket tags all follow.
-     */
-    public static boolean SWAP_START_WALLS = false;
-
-    /**
-     * ASSUMPTION 2 - the flywheel while the DOWN side waits for the tip.
-     * true  = keep it spinning the whole wait, so the first ball leaves the moment the basket is up.
-     * false = leave it off and spin up only when the tip is seen (saves battery, costs about a second or two).
-     */
-    public static boolean DOWN_SPIN_FLYWHEEL_WHILE_WAITING = true;
-
-    // =====================================================================
-    // SHOOTING
+    // SHOOTING (turret + Limelight distance speed, same code as the turret TeleOps)
     // =====================================================================
     /** Balls loaded by hand before the match. */
     public static int BALLS = 4;
     /**
-     * >>> AUTON SHOOTER SPEED <<< Flywheel speed (ticks/sec) for every autonomous volley, UP and DOWN side.
-     * Change this one number (here, or "Auto shooting > Auton shooter speed" in the Robot Settings OpMode).
+     * Flywheel speed (ticks/sec) used only until the Limelight / odometry distance gives a speed from the shot
+     * model + shot table (the same table the turret TeleOps use). Also the speed if the camera is off.
      */
-    public static double AUTO_SHOOTER_SPEED = 1515;
-    /**
-     * true  = UP and DOWN side both stay at the wall and shoot from the start spot (only turning in place a few
-     *         degrees to face the basket).
-     * false = drive forward to the old shot mark first (the old behaviour).
-     */
-    public static boolean SHOOT_FROM_WALL = true;
-    /**
-     * ON = replace AUTO_SHOOTER_SPEED with the camera distance table's speed (once the table has rows).
-     * OFF = always shoot at the fixed speed above.
-     */
-    public static boolean USE_CAMERA_SHOT_SPEED = false;
-    /**
-     * Autonomous wait between balls (seconds): after each ball goes through, the next one is fed only once the
-     * flywheel has been back at speed for this long. Replaces Shooter Gate > "Wait between balls s" (TeleOp)
-     * in every autonomous that shoots with the Shooter.
-     */
+    public static double FALLBACK_SHOOTER_SPEED = 1515;
+    /** true = flywheel speed follows the distance to the Hive (shot model + shot table), like the TeleOps. */
+    public static boolean USE_DISTANCE_SPEED = true;
+    /** Wait after each ball, at speed, before feeding the next one (seconds). */
     public static double BETWEEN_BALLS_SEC = 0.5;
-    /**
-     * FILL IN (measure, then lower): the longest the robot may spend shooting, in seconds. 13 is the old
-     * allowance. Measure four balls on the robot and set this to the worst time plus about 1.5 s.
-     */
-    public static double SHOOT_BUDGET_SEC = 13.0;
-    /** While feeding, if no ball has gone through for this long, assume the robot is empty and move on. */
+    /** Longest one volley may take (seconds). */
+    public static double VOLLEY_MAX_SEC = 8.0;
+    /** Feeding with no ball counted for this long = the robot is empty, move on. */
     public static double NO_SHOT_GIVE_UP_SEC = 2.5;
     /** After the last counted ball, keep the flywheel running this long so the ball is clear. */
     public static double AFTER_LAST_SHOT_SEC = 0.3;
-    /** Feeding is allowed while the robot is within this distance (inches) / angle (degrees) of the shot mark. */
+    /** Standing shots: feeding allowed within this distance (inches) of the shot mark. */
     public static double ON_MARK_INCHES = 3.0;
-    public static double ON_MARK_DEGREES = 6.0;
-    /** Off the mark for this long (seconds) while shooting = drive back onto it with a fresh path. */
-    public static double ON_MARK_RECENTRE_SEC = 0.75;
-    /** After this many re-centres that still miss the window above, the looser window below is accepted. */
-    public static int ON_MARK_RECENTRES_BEFORE_RELAX = 3;
-    public static double ON_MARK_RELAXED_INCHES = 6.0;
-    public static double ON_MARK_RELAXED_DEGREES = 10.0;
-
-    // =====================================================================
-    // CAMERA (only used when ShotConfig.AUTO_SHOT_ENABLED is also true)
-    // =====================================================================
-    /** false = never use the Limelight in autonomous, whatever ShotConfig says. */
-    public static boolean USE_CAMERA = true;
-    /** The camera may turn the robot at most this far from the planned shot heading (degrees). */
-    public static double CAMERA_AIM_MAX_DEG = 8.0;
     /**
-     * +1 or -1. +1 = when the basket is to the RIGHT in the picture the robot turns clockwise. If camera aiming
-     * turns the robot away from the basket, set -1.
+     * SHOOT WHILE MOVING: true = feeding may start while the robot is still rolling onto the shot mark (the turret
+     * leads the shot for the robot's speed, the flywheel follows the "moving" distance).
      */
-    public static double CAMERA_TURN_SIGN = 1.0;
-    /** On arrival, wait up to this long for the camera to see the basket before shooting on odometry alone. */
+    public static boolean SHOOT_WHILE_MOVING = true;
+    /** Moving shots only start this close to the shot mark (inches)... */
+    public static double MOVING_SHOT_RADIUS_IN = 14.0;
+    /** ...and slower than this (inches/second). */
+    public static double MOVING_SHOT_MAX_IN_PER_SEC = 30.0;
+    /** With the camera on but the Hive not seen yet, wait this long at the mark before shooting on odometry. */
     public static double CAMERA_WAIT_SEC = 1.0;
-    /** If the camera has not lined the robot up after this long, go back to the planned heading and shoot. */
-    public static double CAMERA_AIM_GIVE_UP_SEC = 2.5;
-    /**
-     * INIT Limelight check: from the start tile, the measured distance to our raised cell must be within this
-     * (inches) of the expected one, or the check shows a warning and the LEDs flash gold.
-     */
-    public static double INIT_CHECK_DISTANCE_TOL_IN = 4.0;
 
     // =====================================================================
-    // CAMERA POSITION FIX at the shot mark (needs the camera on)
-    // While the robot sits at the shot mark looking at the raised basket, the camera works out where the robot
-    // really is from the basket's tags and compares it with the odometry. The difference is always shown on the
-    // Driver Station ("Camera position check"). With the switch below on, the odometry is corrected by that
-    // difference, so the drive to the parking slot starts from the true position.
-    // Only x/y are corrected; the heading stays the odometry's.
+    // CAMERA / HIVE STATE
     // =====================================================================
-    /**
-     * false = measure and show the difference only (use this first, to check the numbers below).
-     * true  = also correct the odometry. Turn on only after NOTES/ROBOT-SETUP.md step 9.6 passes.
-     */
-    public static boolean CAMERA_FIX_POSITION = false;
-    /** A correction larger than this (inches) is not believed and not applied. */
-    public static double CAMERA_FIX_MAX_IN = 6.0;
-    /** A difference smaller than this (inches) is not worth applying. */
-    public static double CAMERA_FIX_MIN_IN = 0.3;
-    /** At least this many of the basket's four tags must be measured in a frame. */
-    public static int CAMERA_FIX_MIN_TAGS = 2;
-    /** Number of still camera frames averaged (the middle value is used). */
-    public static int CAMERA_FIX_SAMPLES = 8;
-    /** The frames must agree with each other within this (inches) or nothing is applied. */
-    public static double CAMERA_FIX_SPREAD_IN = 2.0;
-    /**
-     * FILL IN (check on the real field): where the basket tags are when the basket is UP, for RED, in metres
-     * from the field centre. Taken from the older autonomous code's field model.
-     *   BASKET_TAG_CENTER_X_M  : x of the middle of the row of four tags (both baskets).
-     *   BASKET_TAG_Y_UP_M      : distance of the tag row from the field's centre line (y). The Basket 1 end is
-     *                            at minus this, the Basket 2 end at plus this.
-     *   BASKET_TAG_OFFSETS_IN  : each tag's position along the row from its middle, in inches, in id order.
-     */
-    public static double BASKET_TAG_CENTER_X_M = -.32385;
-    public static double BASKET_TAG_Y_UP_M = .327341117;
-    public static final double[] BASKET_TAG_OFFSETS_IN = {-6.5, -2.75, 2.75, 6.5};
+    /** false = autonomous never uses the Limelight (turret aims on odometry, speed = FALLBACK_SHOOTER_SPEED). */
+    public static boolean USE_CAMERA = true;
+    // UP/DOWN tag height: LimelightMount.BASKET_UP_TAG_HEIGHT_IN ("Basket up tag in" in Robot Settings).
+    /** A cell must look UP this long without a break before we believe it (it swings when it tips). */
+    public static double TIP_CONFIRM_SEC = 0.4;
+    /** A cell must look DOWN this long without a break before we believe it. */
+    public static double DOWN_CONFIRM_SEC = 0.25;
+    /** Tags out of view for less than this does not reset the UP / DOWN timers (balls crossing the lens). */
+    public static double HIVE_VIEW_GRACE_SEC = 0.3;
+    /** Garden autons: at the shot mark, look at the Hive at most this long before deciding UP / not UP. */
+    public static double HIVE_CHECK_SEC = 1.5;
+    /** Garden autons: the camera could not tell (not seen) -> true = shoot anyway, false = treat as not UP. */
+    public static boolean SHOOT_IF_HIVE_UNKNOWN = false;
+    /** During a volley that needs the cell UP: cell seen DOWN this long -> stop the volley. */
+    public static double HIVE_DOWN_ABORT_SEC = 0.75;
 
     // =====================================================================
-    // DOWN SIDE: waiting for the basket to come up
+    // DOWN SIDE: wait for our cell to tip up
     // =====================================================================
+    /** Keep the flywheel spinning while waiting, so the first ball leaves the moment the cell is up. */
+    public static boolean DOWN_SPIN_FLYWHEEL_WHILE_WAITING = true;
     /**
-     * Latest time on the autonomous clock (seconds) to keep waiting for the tip. The robot also stops waiting
-     * by itself once there would not be {@link #MIN_SHOOT_SEC} left to shoot and still reach the parking slot
-     * (about 22-23 s), so 30 means "wait as long as it is still useful". Lower it to leave earlier.
+     * >>> LAST 5 SECONDS RULE <<< From this time on the clock (seconds) the DOWN-side auton stops waiting AND stops
+     * shooting and goes to park, whatever it is doing. Checked before anything else every loop, so a tip seen at
+     * exactly this time (or later) is never shot at.
      */
-    public static double DOWN_MAX_WAIT_SEC = 30.0;
-    // Basket UP tag height moved to subsystems/LimelightMount.BASKET_UP_TAG_HEIGHT_IN (one copy for TeleOp and autonomous).
-    /** The basket must look UP for this long without a break before we shoot (it swings when it tips). */
-    public static double TIP_CONFIRM_SEC = 0.65;
-    /**
-     * >>> DOWN SIDE SHOOT TIME <<< The DOWN side waits on the wall and shoots at this time on the autonomous
-     * clock (seconds). -1 = never shoot on the timer (only when the camera sees the tip, if that is on).
-     */
-    public static double DOWN_SHOOT_AT_SEC = 15.0;
-    /**
-     * false = DOWN side always waits for DOWN_SHOOT_AT_SEC, camera or not (wait 15, then shoot).
-     * true  = with the camera on, shoot as soon as the camera sees our basket come up (may be before 15 s).
-     */
-    public static boolean DOWN_WAIT_FOR_CAMERA_TIP = false;
-    /** Do not start shooting if less than this many seconds would be left for it. */
-    public static double MIN_SHOOT_SEC = 4.0;
+    public static double DOWN_PARK_ANYWAY_AT_SEC = 25.0;
+
+    // =====================================================================
+    // GARDEN (UP-side garden autons)
+    // =====================================================================
+    /** Balls shot from the preload before going to the garden (the rest stay in the robot). */
+    public static int GARDEN_FIRST_VOLLEY = 3;
+    /** Balls to take out of the garden (it holds 4 in a row; we take the ones farthest from the corner). */
+    public static int GARDEN_BALLS = 3;
+    /** MEASURE: width of the intake opening (inches). Sets where the slow pass stops so only GARDEN_BALLS go in. */
+    public static double INTAKE_MOUTH_WIDTH_IN = 14.0;
+    /** MEASURE: how far the intake rollers reach in front of the front bumper (inches). */
+    public static double INTAKE_REACH_IN = 2.0;
+    /** Speed of the slow pass along the garden balls (inches/second). */
+    public static double GARDEN_SWEEP_IN_PER_SEC = 8.0;
+    /** After the pass, keep the intake running here this long (seconds). */
+    public static double GARDEN_DWELL_SEC = 0.6;
+    /** Never get closer than this to a wall during the pass (inches). */
+    public static double GARDEN_WALL_GAP_IN = 2.0;
+
+    // =====================================================================
+    // PARKING (just barely into the zone, entered from the side we started on, never touching the wall)
+    // =====================================================================
+    /** Gap between the robot's side and the loading-zone wall when parked (inches). */
+    public static double PARK_WALL_GAP_IN = 2.5;
+    /** How far the robot's leading bumper goes past the zone's edge (inches). Small = "just barely in". */
+    public static double PARK_DEPTH_IN = 3.0;
+    /** Length of the slow, straight slide into the zone (inches). */
+    public static double PARK_SLIDE_IN = 10.0;
+    /** Speed of that slide (inches/second). */
+    public static double PARK_SLIDE_IN_PER_SEC = 12.0;
 
     // =====================================================================
     // TIME LIMITS
@@ -186,15 +126,8 @@ public final class AutoConfig {
     public static double PARK_BY_SEC = 29.5;
     /** Everything is switched off at this time no matter what. */
     public static double HARD_STOP_SEC = 29.7;
-    /**
-     * PARKING NEXT TO A PARKED TEAMMATE: every parking path stops this far (inches) straight out from our slot on the
-     * field side, then the robot slides slowly into the slot towards the wall (never towards the teammate's half).
-     */
-    public static double PARK_ENTRY_IN = 12.0;
-    /** Speed of that last slide into the slot (metres per second). */
-    public static double PARK_SLIDE_M_PER_S = 0.3;
-    /** Extra safety margin on top of the calculated driving time to the parking slot. */
-    public static double PARK_MARGIN_SEC = 0.5;
+    /** Extra safety margin on top of the calculated driving time to the parking spot. */
+    public static double PARK_MARGIN_SEC = 0.7;
     /** A drive leg that takes longer than this accepts a wider arrival window instead of waiting forever. */
     public static double LEG_LATE_SEC = 4.0;
 }
