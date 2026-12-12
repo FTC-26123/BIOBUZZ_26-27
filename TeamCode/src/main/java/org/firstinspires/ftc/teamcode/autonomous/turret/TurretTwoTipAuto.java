@@ -31,7 +31,9 @@ public abstract class TurretTwoTipAuto extends OpMode {
     protected int tipGoal(){return 2;}
     protected void selectPlanInInit(){}
     protected String selectionText(){return (blueAlliance()?"Blue":"Red")+" | "
-            +(loweredStart()?"Lowered cell":"Raised cell")+" | "+tipGoal()+" tip(s) + park";}
+            +(loweredStart()?"Lowered cell":"Raised cell")+" | "
+            +(tipGoal()==1?"1 Tip + Park (No Flowers)":tipGoal()+" tip(s) + park");}
+    private boolean usesFlowers(){return tipGoal()==2;}
     private boolean placedBlue,placedLowered,zeroButton;
     private boolean flowerRecoveryUsed,lowSecondAttempt;
     private double lowCellReadyAt=-1;
@@ -168,7 +170,7 @@ public abstract class TurretTwoTipAuto extends OpMode {
         follower=new Follower(tuned.localizer,limitedDrive,tuned.algorithm());
         pinpoint=hardwareMap.get(GoBildaPinpointDriver.class,"pinpoint");
         intake.init(hardwareMap);shooter.init(hardwareMap,intake);
-        flowerArm.init(hardwareMap,true);ready=true;
+        ready=true;
         DcMotorEx turretMotor=hardwareMap.tryGet(DcMotorEx.class,"turret");
         if(turretMotor!=null)turret=new Turret(turretMotor,
                 TURRET_DIRECTION,Turret.ticksPerRevolution(),Turret.MIN_DEGREES,Turret.MAX_DEGREES,PIVOT_FORWARD,PIVOT_LEFT,LENS_FORWARD,LENS_RIGHT);
@@ -178,11 +180,8 @@ public abstract class TurretTwoTipAuto extends OpMode {
         bulkFrame=BulkReads.manual(hardwareMap);
         placeStart();
         Pose start=startPose();shooter.stop();intake.stop();
-        telemetry.addLine("Load FOUR pollen. Both own-side flower pots must contain four pollen.");
         telemetry.addData("Start visualizer inches","%.4f, %.4f",start.x()+70.75,start.y()+70.75);
         telemetry.addData("Heading degrees",Math.toDegrees(start.heading()));
-        telemetry.addData("Flower arm",flowerArm.getStatus());
-        telemetry.addLine("START lowers the ramp to touchDown before driving.");
         telemetry.addLine("On the robot, center the turret and press Y before START.");
     }
     @Override public void init_loop() {
@@ -202,14 +201,19 @@ public abstract class TurretTwoTipAuto extends OpMode {
         clock.reset();leg=totalReleases=batches=0;emergencyPot=-1;parkingReason="None";stable=-1;armReseatLeg=-1;rampWaitBegan=0;
         follower.stop();follower.drivetrain.stop();
         if(tipGoal()==0){startParkOnly();report();return;}
-        if(!flowerArm.isAvailable()){finish("Flower arm unavailable: "+flowerArm.getStatus());return;}
-        // Apply the requested direction after saved Robot Settings have loaded.
-        FlowerArm.DIRECTION=1;
+        if(usesFlowers()){
+            flowerArm.init(hardwareMap,true);
+            if(!flowerArm.isAvailable()){finish("Flower arm unavailable: "+flowerArm.getStatus());return;}
+            FlowerArm.DIRECTION=1;
+            flowerArm.down();
+            flowerArm.update();
+        }
         shooter.resetShotCount();shooter.setAutoTarget(SHOOTER_TARGET_TICKS_PER_SECOND);
         shooter.setMinimumBetweenBallsSeconds(SHOT_RECOVERY_WAIT_SECONDS);
         shooter.resetTrim();shooter.spinUp();
-        state=State.LOWER_RAMP;result="Lowering ramp to touchDown";
-        flowerArm.down();flowerArm.update();report();
+        state=State.LOWER_RAMP;
+        result=usesFlowers()?"Lowering ramp to touchDown":"Waiting for stable odometry";
+        report();
     }
     private void startParkOnly(){
         // Pull off the wall without turning, then follow the regular clearance planner.
@@ -616,8 +620,10 @@ public abstract class TurretTwoTipAuto extends OpMode {
     @Override public void loop(){
         if(state==State.DONE)return;
         if(bulkFrame!=null)bulkFrame.beginFrame();
-        flowerArm.update();
-        if(flowerArm.isFaulted()){finish("Flower arm fault: "+flowerArm.getStatus());return;}
+        if(usesFlowers()){
+            flowerArm.update();
+            if(flowerArm.isFaulted()){finish("Flower arm fault: "+flowerArm.getStatus());return;}
+        }
         double now=clock.seconds();if(now>=29.7){finish("Autonomous deadline");return;}
         if(state==State.LOWER_RAMP){
             // Keep Pinpoint status and pose fresh while the arm moves. Never
@@ -633,8 +639,12 @@ public abstract class TurretTwoTipAuto extends OpMode {
                 if(loweredStart()&&leg==0){leg=LOW_OPENING;driveSpecial(lowOpeningShot());}
                 else driveLeg();
             }
-            else if(now-rampWaitBegan>=Math.max(STARTUP_READY_TIMEOUT_SECONDS,FlowerArm.MAX_TRAVEL_SEC+3)){finish("Startup timeout: "+flowerArm.getStatus()+", Pinpoint="+pinpoint.getDeviceStatus());return;}
-            else result=flowerArm.isAtDown()?"Ramp down; waiting for stable odometry":"Lowering ramp to touchDown";
+            else if(now-rampWaitBegan>=(usesFlowers()
+                    ?Math.max(STARTUP_READY_TIMEOUT_SECONDS,FlowerArm.MAX_TRAVEL_SEC+3):STARTUP_READY_TIMEOUT_SECONDS)){
+                finish("Startup timeout: Pinpoint="+pinpoint.getDeviceStatus());return;
+            }
+            else result=usesFlowers()&&!flowerArm.isAtDown()
+                    ?"Lowering ramp to touchDown":"Waiting for stable odometry";
             report();return;
         }
         limitedDrive.cap=state==State.PUSH?Math.min(1,FLOWER_PUSH_POWER+.25):1;
@@ -741,15 +751,16 @@ public abstract class TurretTwoTipAuto extends OpMode {
                 if(permit&&"FEED".equals(shooter.getFeedStage()))feedTime+=elapsed;
                 shooter.setFeedPermit(permit);shooter.update();
                 batchReleases=shooter.getShotCount()-batchStartShots;
-                int required=recovery!=Recovery.NONE&&!lowGarden?1:leg==0?openingShotCount():4;
+                int required=recovery!=Recovery.NONE&&!lowGarden?1
+                        :(leg==0||tipGoal()==1)?openingShotCount():4;
                 boolean timedFinish=required==4&&batchReleases>=3&&feedTime>=2.1;
                 if(batchReleases>=required||timedFinish){
                     lastBatchMode=timedFinish?"Three load events plus full feed window":"Encoder load confirmed releases";
                     totalReleases+=batchReleases;batches++;shooter.holdFire();intake.stop();
+                    if(tipGoal()==1){park("Preload volley complete");break;}
                     if(loweredStart()){
                         if(leg==LOW_OPENING){leg=7;driveLeg();break;}
                         if(leg==11){
-                            if(tipGoal()==1){park("Lowered-side tip volley released");break;}
                             lowSecondAttempt=true;
                             startTransfer(3,transform(-46,43.3,Math.PI),
                                     transform(-46,-20.393700787,Math.PI),nominalEnd(2));
@@ -778,6 +789,7 @@ public abstract class TurretTwoTipAuto extends OpMode {
                 if(leg==0&&now-began>6.0){
                     openingReleased=now;openingReleases=batchReleases;openingMovement=false;
                     totalReleases+=batchReleases;shooter.holdFire();intake.stop();
+                    if(tipGoal()==1){park("Preload volley timed out");break;}
                     leg=1;driveLeg();break;
                 }
                 if(leg==LOW_OPENING){
@@ -820,6 +832,7 @@ public abstract class TurretTwoTipAuto extends OpMode {
     }
     private void report(){
         telemetry.addData("Selected auto",selectionText());
+        if(tipGoal()==1)telemetry.addData("Preload pollen",openingShotCount());
         telemetry.addData("Drive detours",detours);
         telemetry.addData("Tip recovery",recoveryReport);
         telemetry.addData("Setup",setupError==null?"Ready":setupError);
@@ -846,7 +859,7 @@ public abstract class TurretTwoTipAuto extends OpMode {
         if(bulkFrame!=null){BulkReads.enable(hardwareMap);bulkFrame=null;}
         camera.stop();
         if(turret!=null)turret.stop();
-        flowerArm.stop();
+        if(usesFlowers())flowerArm.stop();
         if(follower!=null){follower.stop();follower.drivetrain.stop();}
         if(ready){shooter.stop();intake.stop();}
     }
