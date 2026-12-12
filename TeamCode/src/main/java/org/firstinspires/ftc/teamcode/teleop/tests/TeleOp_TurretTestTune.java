@@ -257,6 +257,7 @@ public final class TeleOp_TurretTestTune extends OpMode {
                 : "TRACKING (Limelight only, no Pinpoint)") : Turret.kP > 0 ? "PID"
                 : "PLAIN POWER (kP is 0: tune it on the TUNE screen)");
         telemetry.addData("Status", turret.getStatus());
+        if (tracking) telemetry.addData("Camera", turret.cameraText());
         if (tracking && !turret.wrongAllianceWarning().isEmpty()) {
             telemetry.addLine("!! " + turret.wrongAllianceWarning() + " (X = blue, B = red in INIT) !!");
         }

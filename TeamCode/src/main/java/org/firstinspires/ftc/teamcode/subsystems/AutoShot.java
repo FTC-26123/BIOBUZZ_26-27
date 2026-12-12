@@ -35,6 +35,8 @@ public class AutoShot {
     private ShotCalibration table = new ShotCalibration(ShotConfig.SHOT_TABLE);
 
     private boolean cameraReady = false;
+    /** The Limelight is running (always tried: the TURRET needs it even when "Camera enabled" is off). */
+    private boolean limelightReady = false;
     private boolean blue = ShotConfig.DEFAULT_ALLIANCE_BLUE;
     private boolean aimHeld = false;
     private boolean permit = true;
@@ -54,9 +56,11 @@ public class AutoShot {
         this.shooter = shooter;
         this.clock = clock;
         cameraReady = false;
+        // A missing or unplugged camera must never stop TeleOp from starting. Always started: the turret tracks
+        // with it. "Camera enabled" only switches on the camera aim / auto speed / tip features below.
+        limelightReady = limelight.initSafely(hardwareMap, ShotConfig.APRILTAG_PIPELINE);
         if (!ShotConfig.AUTO_SHOT_ENABLED) return;
-        // A missing or unplugged camera must never stop TeleOp from starting.
-        cameraReady = limelight.initSafely(hardwareMap, ShotConfig.APRILTAG_PIPELINE);
+        cameraReady = limelightReady;
         if (!cameraReady) {
             cameraProblem = "Limelight not found - check the robot configuration name \"limelight\"";
             return;
@@ -92,11 +96,11 @@ public class AutoShot {
     }
 
     public void start() {
-        if (cameraReady) limelight.start();
+        if (limelightReady) limelight.start();
     }
 
     public void stop() {
-        if (cameraReady) limelight.stop();
+        if (limelightReady) limelight.stop();
     }
 
     /** @return true when camera aiming is switched on and the camera was found. */
@@ -125,6 +129,7 @@ public class AutoShot {
         this.aimHeld = aimHeld;
         permit = true;
         if (!cameraReady) {
+            if (limelightReady) limelight.update();   // fresh frames for the turret
             shooter.setFeedPermit(true);
             return;
         }

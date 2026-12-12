@@ -53,7 +53,7 @@ public final class TargetTracker {
     /** Where each visible tag says the cluster centre is (its own position minus its known offset), inches. */
     private double[] tagCentreForwardIn = new double[0], tagCentreRightIn = new double[0];
     private double centreSpreadInches = Double.NaN;
-    private int otherAllianceTags = 0, frameTags = 0, wrongAllianceTags = 0;
+    private int otherAllianceTags = 0, frameTags = 0, wrongAllianceTags = 0, ourTagsNo3d = 0;
     private double updatedAt = Double.NEGATIVE_INFINITY;
 
     /** One visible tag of ours, in the robot frame. */
@@ -86,7 +86,7 @@ public final class TargetTracker {
         tagCentreForwardIn = new double[0];
         tagCentreRightIn = new double[0];
         centreSpreadInches = Double.NaN;
-        otherAllianceTags = frameTags = wrongAllianceTags = 0;
+        otherAllianceTags = frameTags = wrongAllianceTags = ourTagsNo3d = 0;
         updatedAt = nowSec;
 
         List<LLResultTypes.FiducialResult> raw = null;
@@ -110,7 +110,10 @@ public final class TargetTracker {
                     continue;
                 }
                 double[] pos = robotFrameInches(r.getTargetPoseCameraSpace(), lensForward, lensRight);
-                if (pos == null) continue;
+                if (pos == null) {
+                    ourTagsNo3d++;   // ours, but no usable 3D pose (Full 3D off in the pipeline?)
+                    continue;
+                }
                 Tag t = new Tag();
                 t.id = r.getFiducialId();
                 t.offset = TAG_OFFSETS_IN[Math.min(TAG_OFFSETS_IN.length - 1, index % per)];
@@ -291,6 +294,9 @@ public final class TargetTracker {
 
     /** Tags of the OTHER alliance's cells in the last frame (a wrong-TeleOp hint when ours are never seen). */
     public int getWrongAllianceTagCount() { return wrongAllianceTags; }
+
+    /** Our tags in the last frame that had no usable 3D pose (Full 3D off, or too far / behind). */
+    public int getOurTagsNo3dCount() { return ourTagsNo3d; }
 
     /** The nowSec of the last update (the last frame looked at). */
     public double updatedAt() { return updatedAt; }

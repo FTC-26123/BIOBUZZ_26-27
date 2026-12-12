@@ -681,11 +681,31 @@ public final class Turret {
     private double ourTagsSeenAt = Double.NEGATIVE_INFINITY, wrongTagsSeenAt = Double.NEGATIVE_INFINITY;
     private boolean lastBlue;
 
+    private TargetTracker lastTracker;
+
     private void noteTags(TargetTracker tracker, boolean blue, double now) {
         lastBlue = blue;
+        lastTracker = tracker;
         if (now - tracker.updatedAt() > 0.3) return;   // no fresh frame
         if (tracker.isVisible()) ourTagsSeenAt = now;
         if (tracker.getWrongAllianceTagCount() > 0) wrongTagsSeenAt = now;
+    }
+
+    /** What the camera sees right now, and why that is not a target (for the screen). */
+    public String cameraText() {
+        TargetTracker t = lastTracker;
+        if (t == null || nowSec() - t.updatedAt() > 0.5) {
+            return "NO FRAMES: Limelight not running, unplugged, or not on pipeline " + ShotConfig.APRILTAG_PIPELINE;
+        }
+        String ours = lastBlue ? "blue 38-45" : "red 30-37";
+        if (t.getFrameTagCount() == 0) return "no tags in view";
+        if (t.isVisible()) {
+            return t.isCellUp() ? "our cell UP: tracking it" : String.format(java.util.Locale.US,
+                    "our tags, but cell DOWN (%.0f in high, needs %.0f) - ignored", t.getTagHeightInches(),
+                    LimelightMount.BASKET_UP_TAG_HEIGHT_IN);
+        }
+        if (t.getOurTagsNo3dCount() > 0) return "our tags, but NO 3D POSE: turn on Full 3D in the Limelight pipeline";
+        return t.getFrameTagCount() + " tag(s), none ours (" + ours + ")";
     }
 
     /**
@@ -906,6 +926,7 @@ public final class Turret {
         telemetry.addData("Turret", "%s | %.0f deg -> %.0f | %s", getStatus(), getAngleDegrees(), targetDeg,
                 isAimed() ? "AIMED" : hasTarget() ? "turning" : "no target");
         if (USE_LIMIT_SWITCHES && !switches.message().isEmpty()) telemetry.addData("Turret switches", switches.message());
+        if (searchEnabled || hasTarget()) telemetry.addData("Camera", cameraText());
         String wrong = wrongAllianceWarning();
         if (!wrong.isEmpty()) telemetry.addLine("!! " + wrong + " !!");
     }
