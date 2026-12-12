@@ -1,0 +1,968 @@
+<title>26123 Next Robot Concept</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;700;800&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: engineering design review. One reading column with full-width model stage and data tables. Honey accent on graphite neutrals. */
+:root{
+  --bg:#f3f4f2; --surface:#ffffff; --ink:#1c2026; --muted:#5b636e; --line:#d8dbe0;
+  --accent:#b97c06; --accent-soft:#f6e7c4; --stage:#e6e8eb; --good:#2f7d4f; --warn:#a4560c; --bad:#b23a3a;
+  --f-display:"Archivo","Arial Narrow",system-ui,sans-serif;
+  --f-body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --f-mono:"IBM Plex Mono",ui-monospace,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#13161a; --surface:#1a1e23; --ink:#e6e8eb; --muted:#9aa3ad; --line:#2c323a;
+  --accent:#f0b429; --accent-soft:#3a2f14; --stage:#1e2329; --good:#5cc08a; --warn:#e89a4a; --bad:#e57373; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#13161a; --surface:#1a1e23; --ink:#e6e8eb; --muted:#9aa3ad; --line:#2c323a;
+  --accent:#f0b429; --accent-soft:#3a2f14; --stage:#1e2329; --good:#5cc08a; --warn:#e89a4a; --bad:#e57373; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font:15px/1.6 var(--f-body);
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:0 64px}
+.wrap{max-width:1120px;margin:0 auto}
+h1,h2,h3{font-family:var(--f-display);text-wrap:balance;line-height:1.15;margin:0}
+h1{font-size:clamp(30px,5vw,46px);font-weight:800;letter-spacing:-.01em}
+h2{font-size:26px;font-weight:700;margin-bottom:6px}
+h3{font-size:18px;font-weight:700}
+p{margin:0}
+a{color:var(--accent)}
+.eyebrow{font:500 12px/1.4 var(--f-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+header{padding-block:40px 24px;display:grid;gap:14px;border-bottom:1px solid var(--line)}
+header .lede{max-width:72ch;color:var(--muted);font-size:16px}
+.specs{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:8px;overflow:hidden;margin-top:8px}
+.specs div{background:var(--surface);padding:12px 14px;display:grid;gap:2px}
+.specs dt{font:500 11px/1.3 var(--f-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.specs dd{margin:0;font:600 17px/1.3 var(--f-display);font-variant-numeric:tabular-nums}
+section{padding-block:36px 8px;display:grid;gap:16px}
+section > div > .intro{max-width:75ch;color:var(--muted)}
+.stage{position:relative;background:var(--stage);border-radius:10px;overflow:hidden;aspect-ratio:16/9;max-width:100%;min-height:320px}
+.stage canvas{display:block;width:100%;height:100%;touch-action:none}
+.controls{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.seg button{font:500 13px var(--f-body);background:var(--surface);color:var(--ink);border:0;padding:7px 12px;cursor:pointer}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button[aria-pressed="true"]{background:var(--accent);color:#1a1300}
+.controls label{font-size:13px;color:var(--muted);display:inline-flex;gap:8px;align-items:center}
+input[type=range]{accent-color:var(--accent);width:160px}
+button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12.5px;color:var(--muted)}
+.legend i{display:inline-block;width:11px;height:11px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+.views{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+.views figure{margin:0;background:var(--stage);border-radius:8px;overflow:hidden;display:grid}
+.views img{width:100%;aspect-ratio:9/7;object-fit:contain;display:block}
+.views figcaption{padding:8px 12px;font:500 12px/1.4 var(--f-mono);color:var(--muted);border-top:1px solid var(--line);background:var(--surface);display:flex;justify-content:space-between;gap:8px}
+.views figcaption b{color:var(--ink);font-weight:500}
+.refs{display:grid;gap:22px}
+.ref{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:20px;align-items:start;padding-top:18px;border-top:1px solid var(--line)}
+.ref:first-child{border-top:0;padding-top:0}
+.ref img{width:100%;border-radius:8px;display:block;background:var(--stage)}
+.ref h3{margin-bottom:6px}
+.ref .who{font:500 12px var(--f-mono);color:var(--muted);margin-bottom:8px}
+.ref ul{margin:0;padding-left:18px;display:grid;gap:4px}
+.ref .take{margin-top:10px;padding:8px 12px;background:var(--accent-soft);border-radius:6px;font-size:14px}
+@media (max-width:760px){.ref{grid-template-columns:1fr}}
+.mech{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;padding-block:18px;border-top:1px solid var(--line)}
+.mech .head{grid-column:1/-1;display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+.mech .tag{font:500 11px var(--f-mono);color:var(--accent);letter-spacing:.06em;text-transform:uppercase}
+.mech h4{font:600 12px/1.4 var(--f-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:0 0 6px}
+.mech ul{margin:0;padding-left:18px;display:grid;gap:5px}
+.mech li{min-width:0}
+@media (max-width:760px){.mech{grid-template-columns:1fr;gap:14px}}
+.tbl{overflow-x:auto;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
+table{border-collapse:collapse;width:100%;font-size:13.5px}
+th,td{text-align:left;padding:8px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font:500 11px/1.3 var(--f-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);background:var(--bg)}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+td code,.mono{font:12.5px var(--f-mono)}
+tr.group td{background:var(--accent-soft);font:700 13px var(--f-display);letter-spacing:.02em}
+tr.total td{font-weight:600;border-bottom:0}
+.pill{display:inline-block;font:500 11px/1.6 var(--f-mono);padding:0 7px;border-radius:99px;border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+.pill.ok{color:var(--good);border-color:currentColor}
+.pill.chk{color:var(--warn);border-color:currentColor}
+.pill.own{color:var(--good);border-color:currentColor}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+@media (max-width:760px){.two{grid-template-columns:1fr}}
+.list{display:grid;gap:12px;counter-reset:n}
+.list > div{display:grid;grid-template-columns:28px minmax(0,1fr);gap:10px;align-items:start}
+.list > div::before{counter-increment:n;content:counter(n);font:600 13px/26px var(--f-mono);text-align:center;border-radius:50%;background:var(--accent-soft);color:var(--ink);width:26px;height:26px}
+.list b{font-family:var(--f-display);font-weight:700}
+.note{border-left:3px solid var(--accent);padding:10px 14px;background:var(--surface);border-radius:0 6px 6px 0;color:var(--muted);max-width:80ch}
+.note b{color:var(--ink)}
+.answer{border:1px solid var(--accent);border-radius:8px;padding:12px 16px;background:var(--surface);max-width:80ch}
+.answer b{font-family:var(--f-display)}
+.src{font-size:13px;color:var(--muted);columns:2 320px;column-gap:28px}
+.src a{word-break:break-word}
+.src div{break-inside:avoid;margin-bottom:6px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+
+<div class="wrap">
+<header>
+  <div class="eyebrow">FTC 26123 · BIOBUZZ 2026–27 · next robot · concept v2 · 14 Nov 2026</div>
+  <h1>Next Robot Concept</h1>
+  <p class="lede">A turret shooter on a low, heavy goBILDA U-channel mecanum base. A full-width Gecko-wheel intake with vectoring wheels on both ends feeds a surgical-tubing transfer that pushes balls straight up through the 105 mm bore of our goBILDA gear-driven turret, into a hooded flywheel with passive rollers. A thin full-width flower ramp on one Axon swings down onto the tiles in front of the intake. Everything sits in a smooth, fully enclosed 3D-printed shell. <b>POLLEN only:</b> every stage is tuned for one 2.8 in ball, and a bar at the intake mouth keeps NECTAR out. v2 copies what works on the reference robots (16010 Astra Machina, 23849 × 16750, 14469 HOW, Sunshine) and keeps every requirement from v1.</p>
+  <dl class="specs">
+    <div><dt>Start size (limit 17.7)</dt><dd id="sp-start">—</dd></div>
+    <div><dt>Ramp down (swing max 23.55, limit 23.7)</dt><dd id="sp-exp">—</dd></div>
+    <div><dt>Motors</dt><dd>8 / 8</dd></div>
+    <div><dt>Servos</dt><dd>4 + LED / 8</dd></div>
+    <div><dt>Ball capacity</dt><dd>4 POLLEN (G407)</dd></div>
+    <div><dt>Target weight</dt><dd>≈ 30 lb, low CG</dd></div>
+  </dl>
+</header>
+
+<section id="changes">
+  <div><h2>What changed</h2></div>
+  <div class="tbl"><table>
+    <thead><tr><th>Mechanism</th><th>Now</th></tr></thead>
+    <tbody>
+      <tr><td>Scope</td><td><b>POLLEN only.</b> Every stage is set for one 2.8 in ball, so compression is fixed and consistent. A 3.1 in bar across the intake mouth lets POLLEN under and blocks NECTAR (3.6 in).</td></tr>
+      <tr><td>Intake</td><td>Fixed-height Gecko roller (compliant wheels give the squeeze). The <b>outer 2 slots on each side are vectoring wheels</b> (4 total). <b>The side walls run forward and curl into the intake at the front</b>, as one printed part with smooth curves on both sides. The curl stops in front of the vectoring wheels so they can grab the ball. No floor ramp under the balls.</td></tr>
+      <tr><td>Transfer</td><td>Surgical-tubing incline and chimney, narrowed to 3.3 in for POLLEN, on its own motor.</td></tr>
+      <tr><td>Servos</td><td><b>goBILDA Dual Mode</b> (you already have them) for the turret (continuous mode, with a REV Through Bore encoder), the hood and the feed gate. <b>One Axon MAX+</b>, only on the flower ramp, where torque is needed.</td></tr>
+      <tr><td>Hood</td><td>45–75° launch, sector gear, TPU hard stops at both ends. Fixed ≈ 6 mm squeeze on compliant flywheel wheels.</td></tr>
+      <tr><td>Size</td><td>Start ≤ 17.7 in in every direction. Flower ramp ≤ 23.7 in total length, including its swing.</td></tr>
+      <tr><td>Flower ramp</td><td>The pivot moved down to the 1/2 in tube (which also blocks NECTAR), so the bar lands ≈ 3.5 in ahead of the nose and clears the FLOWER.</td></tr>
+      <tr><td>Build</td><td>Thicker 5.6 mm prints, a shell split into 8 pieces for a Bambu A1, polycarbonate top, rear door and channel walls, and an electronics bay with port clearance.</td></tr>
+    </tbody></table></div>
+</section>
+
+<section id="model">
+  <div>
+    <h2>The robot</h2>
+    <p class="intro">Drag to orbit, scroll or pinch to zoom. The translucent box is the legal volume: the 18 in starting cube when stowed, the 18 × 24 × 29 in expansion volume (R105) when the flower ramp is down.</p>
+  </div>
+  <div class="stage" id="stage"><canvas id="cv" aria-label="Interactive 3D model of the robot concept"></canvas></div>
+  <div class="controls">
+    <div class="seg" role="group" aria-label="Configuration">
+      <button id="b-stow" aria-pressed="true">Stowed (start)</button>
+      <button id="b-dep" aria-pressed="false">Flower ramp down</button>
+    </div>
+    <div class="seg" role="group" aria-label="Alliance">
+      <button id="b-blue" aria-pressed="true">Blue</button>
+      <button id="b-red" aria-pressed="false">Red</button>
+    </div>
+    <label for="turret">Turret <input id="turret" type="range" min="-170" max="170" value="0"> <span id="turret-v" class="mono">0°</span></label>
+    <label for="hood">Hood launch <input id="hood" type="range" min="45" max="75" value="55"> <span id="hood-v" class="mono">55°</span></label>
+    <label for="gate"><input id="gate" type="checkbox"> Gate open</label>
+    <label for="env"><input id="env" type="checkbox" checked> Size box</label>
+    <label for="skin"><input id="skin" type="checkbox" checked> Side skirts</label>
+  </div>
+  <div class="legend">
+    <span><i style="background:#b9c0c8"></i>Aluminum (goBILDA channel, plate, turret)</span>
+    <span><i style="background:#e0a526"></i>3D printed PETG / ASA</span>
+    <span><i style="background:#3a3e45"></i>Gecko / compliant wheels</span>
+    <span><i style="background:#e6c27a"></i>Surgical tubing</span>
+    <span><i style="background:#e8c33a"></i>Yellow Jacket gearboxes</span>
+    <span><i style="background:#5ab4ff"></i>Electronics</span>
+  </div>
+</section>
+
+<section id="views">
+  <div>
+    <h2>All six sides</h2>
+    <p class="intro">Orthographic renders of the same model, so sizes compare directly. The dimension on each card is measured from the model. Turn off "Side skirts" above to see the drivetrain and transfer in the 3D view.</p>
+  </div>
+  <div class="views" id="viewgrid"></div>
+</section>
+
+<section id="teardown">
+  <div>
+    <h2>Reference robots, part by part</h2>
+    <p class="intro">Your six frames, from <a href="https://www.youtube.com/watch?v=FqK4_qYN9fA">16010 Astra Machina, Behind the Bot</a>, <a href="https://www.youtube.com/watch?v=MyN--jxHr14">23849 × 16750, unofficial 311-point record</a> and <a href="https://www.youtube.com/watch?v=6X-yjufjA7o">14469 HOW, Sprint 2 robot</a>. The videos have no description text, so everything here is read from the pictures. Where something is a guess, it says so.</p>
+  </div>
+  <div class="refs">
+    <div class="ref">
+      <img src="next-robot-refs/1.webp" alt="Underside of a reference robot showing four mecanum wheels, belt drives and four motors between parallel plates" loading="lazy">
+      <div>
+        <h3>1 · Drivetrain underside</h3>
+        <div class="who">Reference robot, bottom view</div>
+        <ul>
+          <li><b>Parallel-plate chassis:</b> two black side plates (carbon fiber or aluminum) held apart by round aluminum standoffs, plus a center spine plate.</li>
+          <li><b>Mecanum wheels</b> at the four corners, with black rollers and gold hubs, consistent with goBILDA 104 mm GripForce.</li>
+          <li><b>Belt drive:</b> toothed belts run beside each wheel (the gear-like discs at the edges are the belt pulleys), so the motors don't have to sit on the axles.</li>
+          <li><b>Four goBILDA motor cans mounted horizontally inboard</b> in two rows. They look like bare cans with the reduction done by the belts, which would match 14343's "bare motor drivetrain". This is a guess from the photo.</li>
+          <li>Red/black power runs cross the middle, held to the standoffs. Tidy but exposed underneath.</li>
+        </ul>
+        <div class="take"><b>We take:</b> horizontal inboard motors with belts to the wheels, so the center stays free for the transfer incline. <b>We change:</b> U-channel rails instead of plates (your rule: metal C-channel), and wires in printed raceways instead of loose over the belly.</div>
+      </div>
+    </div>
+    <div class="ref">
+      <img src="next-robot-refs/2.webp" alt="Intake of a reference robot: front roller of grey compliant wheels, omni wheels on its ends, surgical tubing rollers behind" loading="lazy">
+      <div>
+        <h3>2 · Intake roller and tubing transfer</h3>
+        <div class="who">16010-style intake, top view</div>
+        <ul>
+          <li><b>Front roller:</b> about 11 grey dimpled compliant wheels stacked edge to edge on one shaft, consistent with goBILDA GripForce Gecko 72 mm, with a couple of black wheels mixed in.</li>
+          <li><b>Vectoring wheels on both shaft ends:</b> small mecanum-style wheels with angled rollers, left and right mirrored. They spin with the roller, and the angled rollers push any ball they touch sideways toward the center. A ball caught at the edge of the intake or in a wall corner gets steered in instead of bouncing off.</li>
+          <li><b>Second stage: surgical tubing</b> (amber, about 3/8 in OD) clamped in printed hubs on a hex shaft. Several tubes per hub, in staggered rows.</li>
+          <li><b>Grip mat floor:</b> black dimpled rubber pad under the tubing, so the ball rolls instead of sliding.</li>
+          <li>Black <b>diagonal guides</b> behind the roller funnel balls to the center.</li>
+          <li><b>Power: timing belt on the left side and roller chain on the right</b>, which links the roller and tubing stages, likely from one motor.</li>
+          <li>Carbon-fiber side plates.</li>
+        </ul>
+        <div class="take"><b>We take all of it:</b> Gecko roller with vectoring wheels on both ends, tubing stage on grip mat, diagonal guides, belt plus chain linking from one motor.</div>
+      </div>
+    </div>
+    <div class="ref">
+      <img src="next-robot-refs/3.webp" alt="Front of team Sunshine's robot intaking a yellow ball under a front bumper bar with flared side wings" loading="lazy">
+      <div>
+        <h3>3 · Front bumper and flared wings</h3>
+        <div class="who">"Sunshine", front view</div>
+        <ul>
+          <li><b>Front bumper bar</b> across the top of the intake mouth. It protects the roller and sets the maximum ball height that can enter.</li>
+          <li><b>Flared side wings</b> (black sheet, curving outward) widen the mouth beyond the roller so balls slightly off-center still get pulled in.</li>
+          <li>Same grey Gecko-style roller. A POLLEN ball is shown passing under the bar.</li>
+          <li>Tubing transfer visibly spinning behind the roller.</li>
+          <li>Status LEDs on the side (green) for driver feedback.</li>
+        </ul>
+        <div class="take"><b>We take:</b> the bumper bar (it doubles as the flower ramp pivot) and flared wings. These are the "curves" for corner pickup you asked for.</div>
+      </div>
+    </div>
+    <div class="ref">
+      <img src="next-robot-refs/4.webp" alt="Field view: a flower holding stacked yellow balls and a robot's black rectangular ramp frame approaching it" loading="lazy">
+      <div>
+        <h3>4 · Flower ramp approaching a FLOWER</h3>
+        <div class="who">Field view</div>
+        <ul>
+          <li>POLLEN is stacked in the FLOWER above its bottom retrieval opening (about 3.55 in tall by 3.57 in deep per the manual).</li>
+          <li>The ramp is a <b>thin black rectangular frame</b> with an open middle, lowered close to the tiles as the robot drives in.</li>
+          <li>The frame is mostly air, so it's light, a servo can swing it fast, and it can't trap a ball on top of itself.</li>
+        </ul>
+        <div class="take"><b>Reading (inference):</b> the frame's front bar slides into the bottom opening, the bottom ball rolls out, and it passes through the open middle on the tiles into the intake. The side bars keep it straight.</div>
+      </div>
+    </div>
+    <div class="ref">
+      <img src="next-robot-refs/5.webp" alt="Close-up of 16010's flower ramp: a thin black open rectangular frame hinged at the front corner of the robot" loading="lazy">
+      <div>
+        <h3>5 · Flower ramp close-up</h3>
+        <div class="who">16010 Astra Machina, Behind the Bot</div>
+        <ul>
+          <li><b>Open rectangle of thin strips</b>, about 1/2 in wide and about 1/8 in thick, joined at the corners with screws. Scuffed black, so likely printed or ABS/polycarbonate strip, not metal.</li>
+          <li><b>Hinged at the front edge</b> of the robot, folding down toward the floor. When deployed, it looks like it sits at a steep angle (about 50–60°).</li>
+          <li>Visible behind it: a grey compliant roller, then the tubing stage, and carbon-fiber plates joined with aluminum angle brackets.</li>
+          <li>The frame is light enough that a standard-size servo can drive it directly.</li>
+        </ul>
+        <div class="take"><b>We take:</b> the light, servo-swung, drop-to-the-floor idea. For the shape, we use your own FlowerIntake wedge (proven on your robot), made smaller. See the flower ramp section below.</div>
+      </div>
+    </div>
+    <div class="ref">
+      <img src="next-robot-refs/6.webp" alt="Turret close-up: large thin bearing with visible balls, carbon plate with a large center hole, a curved aluminum plate and a flywheel above" loading="lazy">
+      <div>
+        <h3>6 · Turret with center feed</h3>
+        <div class="who">Reference turret, top view</div>
+        <ul>
+          <li><b>Large thin-section ball bearing</b> (balls visible in the race), similar to the goBILDA gear-driven turret.</li>
+          <li><b>Big center hole</b> in the carbon turret plate, with a yellow ball visible below. Balls feed up through the bore, so the transfer works at every turret angle. This is the same idea as v1.</li>
+          <li><b>Flywheel</b> above the bore: a silver wheel with banded tread, likely metal for inertia.</li>
+          <li>A <b>pear-shaped aluminum plate with lightening holes</b> sitting over the bore. This is the <b>feed gate</b>: it swings across the hole so balls can't rise into the flywheel until it opens.</li>
+          <li><b>Printed hard-stop block</b> on the left limits turret rotation, so the wires can't wrap.</li>
+        </ul>
+        <div class="take"><b>We take:</b> center feed through the bore, a metal flywheel, printed hard stops, and <b>the same swing-over gate</b> on a fast servo. Our goBILDA 105 mm bore passes a 71 mm POLLEN with plenty of room.</div>
+      </div>
+    </div>
+    <div class="ref">
+      <img src="next-robot-refs/7.png" alt="Pink 3D-printed full-width flower ramp deployed in front of a robot's intake" loading="lazy">
+      <div>
+        <h3>7 · Full-width flower ramp, deployed</h3>
+        <div class="who">Your photo</div>
+        <ul>
+          <li><b>U-shaped printed frame:</b> two side arms with a bend in them reach forward and down to a <b>full-width bar lying flat on the tiles</b> in front of the intake.</li>
+          <li>The bar is <b>thin</b>, with a sloped front, and is printed in <b>two halves joined in the middle</b> (the seam is visible), because a full-width piece won't fit a printer bed.</li>
+          <li>The arms pivot at the sides of the intake. On the left, a servo drives the pivot through a <b>gold gear pair</b>, and there's a matching gear on the right.</li>
+          <li>Behind it: compliant wheels and tubing on hex shafts linked by chain, with metal-gear servos on the side plates.</li>
+        </ul>
+        <div class="take"><b>We take:</b> the full-width thin bar in two halves and kinked side arms. We drive both arms from <b>one Axon MAX+</b> through the front bumper tube, which works as a cross shaft so both sides move together.</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="mechanisms">
+  <div>
+    <h2>Mechanisms</h2>
+    <p class="intro">Each mechanism lists what to build and the evidence behind it. Team numbers point to the sources at the bottom.</p>
+  </div>
+
+  <div class="mech">
+    <div class="head"><h3>Drivetrain: low, heavy, hard to lift</h3><span class="tag">4 motors</span></div>
+    <div><h4>Build</h4><ul>
+      <li>goBILDA <b>1120 U-channel</b> side rails, tied by a 1/8 in aluminum belly plate and the turret deck plate. Track ≈ 15.8 in, wheelbase ≈ 9.9 in, wheels at the corners.</li>
+      <li><b>4 × Yellow Jacket 312 rpm (19.2:1)</b> on <b>104 mm GripForce mecanum</b> with the <b>30A roller pack</b> (≈ 5.6 ft/s). Switch to 435 rpm if drivers want speed over push.</li>
+      <li><b>Motors horizontal and inboard</b>, like reference photo 1. The front pair sits low under the transfer incline and drives the front wheels by <b>HTD 5 mm belt (1:1)</b> running inside the rails. The rear pair is direct drive.</li>
+      <li><b>Anti-lift:</b> printed ASA side skirts and rear panel come down to <b>0.3 in off the tiles</b> with flat vertical faces, plus TPU corner bumpers. There's nothing for an opponent's intake or wedge to ride under.</li>
+      <li><b>Wheels stay inside the shell:</b> the wheels sit at X = ±191.8 mm and the rear axle at Y = −152.4 mm, and the rear shell corners are tightened to a 23 mm radius. Every wheel and roller is ≥ 3 mm inside the shell, measured in the model (3.7 mm). Nothing pokes out for another robot to catch.</li>
+      <li><b>Done properly:</b> shafts in real bearings, belts and chains with designed-in tensioning, electronics on their own mounting holes, the battery fuse kept in place. No zip ties, glue or tape as structure, and nothing forced to fit.</li>
+      <li><b>Low CG:</b> battery flat on the belly plate under the chimney, drive motors at axle height, hubs below the deck.</li>
+      <li>Brake mode and your existing position hold while aiming.</li>
+      <li><b>Odometry on the bottom:</b> 2 × goBILDA <b>4-bar pods</b> bolted under the belly plate (one forward-facing at x = +3.6 in, one strafe-facing at x = −3.6 in), spring-loaded onto the tiles, clear of the ball path. A goBILDA <b>Pinpoint</b> sits just above the plate. Measure each pod's offset from the robot center for the Pinpoint setup, and leave a cutout so you can clean the wheels without taking anything apart.</li>
+    </ul></div>
+    <div><h4>Why</h4><ul>
+      <li>Mecanum on GripForce is what nearly every documented top team runs (25905, 30444, 14343, reference photo 1).</li>
+      <li>30444 moved to 30A rollers for traction and found a ≈ 30 lb robot "pushes other robots".</li>
+      <li>20357 added printed perimeter barriers and wheel guards after impacts.</li>
+      <li>Belts let the motors sit anywhere. Reference photo 1 does exactly this, and it removes the bevel gears from v1.</li>
+      <li>R204 bans suction and floor grabbing, so weight placement and roller grip are the legal tools.</li>
+    </ul></div>
+  </div>
+
+  <div class="mech">
+    <div class="head"><h3>Intake: Gecko roller, 4 vectoring wheels, curled side walls</h3><span class="tag">1 motor</span></div>
+    <div><h4>Build</h4><ul>
+      <li><b>One roller shaft, 13 slots, fixed height</b> (axis 3.6 in up, 6.8 in ahead of center): the middle <b>9 are goBILDA GripForce Gecko 72 mm, 30A black (3613-0014-0072)</b>, and the <b>outer 2 on each side are mirrored vectoring wheels</b> that push POLLEN inward. The Gecko wheels press ≈ 0.6 in into each ball, which gives the intake its compliance.</li>
+      <li><b>Side walls curl into the intake:</b> each 5.6 mm printed side wall runs forward to a small rounded nose (5 mm radius), then curves back inward by only ≈ 14 mm, with a smooth curve on both sides. It's one piece with the wall and ends in front of the outer vectoring wheel, so corner balls get pushed straight into it.</li>
+      <li><b>No floor ramp:</b> balls stay on the tiles until the roller hands them to the first tubing stage.</li>
+      <li><b>NECTAR excluder = the flower-ramp tube.</b> The 1/2 in aluminum tube across the mouth sits with its bottom <b>3.1 in off the tiles</b>, so POLLEN (2.8 in) rolls under and NECTAR (3.6 in) can't (G408). The same tube is the ramp's drive shaft.</li>
+      <li><b>Intake motor:</b> Yellow Jacket 1150 rpm inside the right wall, parallel to the roller, with #25 chain to a sprocket on the roller shaft just outside the right vectoring wheel. That's ≈ 4.3 m/s at the Gecko surface.</li>
+      <li><b>Guide walls grow out of the side walls:</b> behind the roller, each guide starts flush with the side wall's inner face, runs back along it, then curves smoothly inward into the 3.3 in transfer channel. It's printed as one piece with the front side wall, so there's no gap or ledge where a ball can catch. Its height is kept under the roller and vectoring wheels. A REV Color Sensor V3 counts balls at the throat.</li>
+    </ul></div>
+    <div><h4>Why</h4><ul>
+      <li>A small curl is enough. A ball only has to be nudged ≈ 14 mm inward to reach the vectoring wheel, and a big curl would steal mouth width and make the wall's front corner fragile.</li>
+      <li>One fixed squeeze for one ball size is the most repeatable intake you can build.</li>
+    </ul></div>
+  </div>
+
+  <div class="mech">
+    <div class="head"><h3>Transfer: surgical tubing, its own motor</h3><span class="tag">1 motor</span></div>
+    <div><h4>Build</h4><ul>
+      <li><b>Incline stage:</b> 2 hex shafts across a ≈ 33° grip-mat incline that starts at the tiles, each with 4 printed hubs of <b>3/8 in OD surgical tubing</b> fingers. The first shaft sits far enough back that its fingers clear the Gecko roller.</li>
+      <li><b>Chimney stage:</b> 2 tubing shafts push POLLEN straight up a grip-mat wall, through the deck and the 105 mm turret bore.</li>
+      <li><b>Channel walls are 1.5 mm clear polycarbonate</b> (3.3 in apart), screwed to printed ribs, so you can see jams and the walls take hits without cracking.</li>
+      <li><b>Transfer motor:</b> Yellow Jacket 1150 rpm inside the left wall, belted to incline shaft 1. The other stages follow by HTD belt on the left and #25 chain on the right, at ≈ 2:1 down (tips ≈ 2.3 m/s).</li>
+      <li><b>Feed gate</b> at the top of the bore releases one ball at a time. A REV 2m distance sensor under it times each ball.</li>
+    </ul></div>
+    <div><h4>Why</h4><ul>
+      <li>The tubing fingers are the compliance: they wrap the ball and grip it without an exact fit.</li>
+      <li>With its own motor, the transfer stages balls at the gate and feeds on command. G407: the path holds exactly 4.</li>
+    </ul></div>
+  </div>
+
+  <div class="mech">
+    <div class="head"><h3>Turret: goBILDA 105 mm bore on a Dual Mode servo</h3><span class="tag">1 servo · ±170° hard stops</span></div>
+    <div><h4>Build</h4><ul>
+      <li><b>goBILDA 3208-0004-0001</b> (2.75:1, 105 mm bore), bolted to the deck plate.</li>
+      <li><b>Drive: one goBILDA Dual Mode servo (you have them) in continuous mode</b> on the included mount and 64T gear. The 2.75:1 gearing multiplies its torque, and the turret only has to turn a balanced bearing.</li>
+      <li><b>Feedback: REV Through Bore Encoder</b> on its own pinion on the ring, wired to a spare motor encoder port, with position PID in code. Continuous mode is needed because a servo's ≈ 300° travel would give only ≈ 110° of turret through the gearing.</li>
+      <li><b>Hard limits:</b> a rounded printed dog with a TPU face on the turret plate hits a fixed post at ±170°. Software stops 5° earlier.</li>
+      <li><b>Feed gate</b> (photo 6): a holed plate swings across the bore on another Dual Mode servo.</li>
+      <li><b>Limelight 3A on the turret</b>, pitched ≈ 50° up at the HIVE tags.</li>
+    </ul></div>
+    <div><h4>Why</h4><ul>
+      <li>Using a servo frees a motor for the transfer. The Dual Mode servos you already own cost nothing.</li>
+      <li><b>When to switch to an Axon MAX+:</b> if the turret lags while the robot spins, or overshoots and oscillates when it stops, it needs more torque. Swap the turret servo for an Axon MAX+ (same mount), then add a second servo on another 64T pinion.</li>
+      <li>Aim from Pinpoint pose, with Limelight corrections when the tags are steady (the HIVE tips, so its tags move).</li>
+    </ul></div>
+  </div>
+
+  <div class="mech">
+    <div class="head"><h3>Shooter: adjustable hood, POLLEN only</h3><span class="tag">2 motors · 1 servo</span></div>
+    <div><h4>Build</h4><ul>
+      <li><b>2 × 6000 rpm</b> motors belted 1:1 to one flywheel shaft. <b>Three compliant contact wheels</b> (≈ 45A) plus <b>two 82 mm steel flywheel masses</b>.</li>
+      <li><b>Compliance:</b> the hood rollers sit a fixed ≈ 4.1 in from the flywheel axis. That squeezes a 2.8 in POLLEN ≈ 6 mm against the soft contact wheels, which is where the grip and consistency come from. With one ball size, the squeeze never changes.</li>
+      <li><b>Hood: 45–75° launch</b>, pivoting on the flywheel axis so the squeeze stays the same at every angle. A <b>goBILDA Dual Mode servo</b> drives a <b>printed ≈ 3:1 sector gear</b>, and the gearing gives it the torque to hold against each shot.</li>
+      <li><b>Hood hard limits:</b> TPU blocks on both ends of the sector gear hit a fixed bracket around the servo pinion at 45° and 75°. The servo's range stops just inside.</li>
+      <li>7 passive hood rollers kill friction backspin.</li>
+      <li><b>Shoot from anywhere:</b> the turret aims, a distance table sets hood and RPM from Pinpoint distance, and robot velocity × flight time leads moving shots. The gate opens only when everything is on target.</li>
+    </ul></div>
+    <div><h4>Why</h4><ul>
+      <li>Adjustable hoods in the wild: a servo plus a gear profile on the hood (25905), a gear between the side walls (20357), an Axon hood (23511), and hood and RPM changing with distance (H.E.R.O. 26463, Pixel Raptors).</li>
+      <li>14343 measured 44 % bounce-outs with a fixed hood. Passive rollers (12736) and steel flywheel mass (25905, 20357) fix consistency.</li>
+      <li><b>When to switch the hood to an Axon:</b> if the hood visibly gets pushed back during a volley, or creeps off its angle. With the 3:1 sector, a Dual Mode servo should hold.</li>
+    </ul></div>
+  </div>
+  <div class="answer"><b>Why POLLEN only works better:</b> compliance is easier to get right for one ball. The intake roller, tubing, chimney width and hood squeeze are each set once for 2.8 in. NECTAR can't reach any of them, because the 3.1 in bar keeps it out of the intake. The trade-off is that you won't score FLOWER ownership or the bottom-NECTAR bonus, so let your alliance partner handle NECTAR and focus on HIVE tips (20 points each) and the GARDEN.</div>
+
+  <div class="mech">
+    <div class="head"><h3>Flower ramp: lands further forward, one Axon</h3><span class="tag">1 servo</span></div>
+    <div><h4>Build</h4><ul>
+      <li><b>Bar:</b> 370 mm wide, <b>8 mm tall and 40 mm deep</b>, ≈ 15° knife edge, printed as two 185 mm halves with a center splice plate. It fits the Bambu A1 bed.</li>
+      <li><b>Lands further forward:</b> when down, the bar's back edge is ≈ 12.2 in and its knife edge ≈ 13.7 in ahead of center. That's <b>≈ 3.5 in clear of the robot's nose</b> (v5 was ≈ 0.5 in), so the body never touches the FLOWER.</li>
+      <li><b>Pivot is the low tube</b> (1/2 in aluminum, 3.35 in up, 8.5 in ahead of center), turning in bearings pressed into the wall noses. Two straight 8 mm-thick printed arms clamp to it.</li>
+      <li><b>One Axon MAX+</b> in the right wall turns the tube with a 1:1 GT2 belt.</li>
+      <li><b>Stowed:</b> the ramp swings up and back over the intake and is held against TPU stow stops by the servo and the surgical-tubing return spring.</li>
+      <li><b>Hard limits:</b> TPU stops on the wall noses for down and stowed, with the Axon's travel set just inside.</li>
+      <li><b>Size:</b> robot ≈ 22.6 in long when down. The farthest point of the whole swing is <b>23.55 in</b>, under your 23.7 in (R105).</li>
+    </ul></div>
+    <div><h4>Why</h4><ul>
+      <li>Lowering the pivot is what lets the bar land further forward without breaking 23.7 in during the swing. The reach is set by the arm radius, and a low pivot puts more of that radius forward along the floor.</li>
+      <li>The Axon is here because this is the one torque-heavy servo job: it drives a 6 in lever into FLOWERs and drags along the tiles.</li>
+    </ul></div>
+  </div>
+
+  <div class="answer"><b>Servo picks: Axon only where torque is needed.</b>
+  <div class="tbl" style="margin-top:10px"><table>
+    <thead><tr><th>Servo</th><th>Pick</th><th>Why</th></tr></thead>
+    <tbody>
+      <tr><td>Turret</td><td><b>goBILDA Dual Mode</b> (continuous) + Through Bore</td><td>The 2.75:1 gearing multiplies torque and the bearing is balanced. Switch to an Axon only if it lags or oscillates.</td></tr>
+      <tr><td>Hood angle</td><td><b>goBILDA Dual Mode</b></td><td>The ≈ 3:1 sector gear gives holding torque. Switch to an Axon only if the hood gets pushed back while shooting.</td></tr>
+      <tr><td>Feed gate</td><td><b>goBILDA Dual Mode</b></td><td>It only needs speed: a light plate moving a short distance.</td></tr>
+      <tr><td>Flower ramp</td><td><b>Axon MAX+</b></td><td>Needs torque: side loads on a 6 in arm while driving into FLOWERs.</td></tr>
+      <tr><td>LEDs</td><td>REV Blinkin</td><td>Just a servo-port signal.</td></tr>
+    </tbody></table></div></div>
+
+  <div class="mech">
+    <div class="head"><h3>Electronics and wiring</h3><span class="tag">serviceable from the back</span></div>
+    <div><h4>Build</h4><ul>
+      <li><b>Electronics bay:</b> the Control Hub and Expansion Hub stand vertical, side by side at the rear (centers x = ±59.7 mm), <b>screwed through their own mounting holes</b> onto 10 mm aluminum standoffs, with printed clips over their top edges. The polycarbonate tray they sit on is bolted to a printed frame, which is bolted to both rear uprights and the belly plate, so nothing can slide or flex. They sit inside the metal frame, away from every moving part, with a <b>12 mm gap between them</b>. Leave ≥ 15 mm clear on every port edge and ≥ 12 mm between the hub tops and the turret deck. Status lights are visible through the door (R606).</li>
+      <li><b>Rear door: 1.5 mm smoked polycarbonate</b>, hinged at the bottom on a printed hinge and held with two printed latches, so you can reach both hubs and the switch without tools.</li>
+      <li><b>Simple, secure battery:</b> the REV Slim battery sits in a <b>fixed printed cradle</b> (three walls, bolted to the belly plate) in a rear bay under the hubs. The <b>bottom-hinged rear door is the fourth wall</b>: closed, it holds the battery in. It locks with <b>two recessed push-and-turn latches</b>, sunk 5 mm into the door. A robot can't press and twist something it can't reach, so it can't pop open in a match. <b>To swap:</b> push and turn both latches, fold the door down, unplug the XT30, lift the battery out. No moving tray. The rear drive motors are belted from further forward to make room.</li>
+      <li><b>Main power switch: inside, under the top cover at the rear right corner.</b> It sits in a red printed pocket on the turret deck plate, 15 mm below the top cover, reached through a 32 mm finger hole in the polycarbonate cover. You flip it with a finger from above without opening anything. Other robots hit the sides and bumpers, not the top, and the switch sits 15 mm down a recess, so it can't be knocked. It's ≈ 35 mm outside the turret's swing circle and below every turret part, away from belts and wheels (R603), and labeled POWER on the cover.</li>
+      <li>XT30, 18 AWG silicone power (R609), red/black (R610). Printed cable combs on the bay, raceways along the rails, and one clock-spring loop to the turret.</li>
+      <li>Optional <b>REV Servo Hub</b> for 6 V to the flower-ramp Axon. REV resistive ground strap (R605).</li>
+    </ul></div>
+    <div><h4>Why</h4><ul>
+      <li>12736 lost its control system to aluminum dust and moved to a hinged rear plate. 30444 had ESD failures. 20357's turret wires were too short.</li>
+      <li>Port clearance is what makes swapping a dead cable at a competition take 30 seconds instead of 10 minutes.</li>
+    </ul></div>
+  </div>
+
+  <div class="mech">
+    <div class="head"><h3>Frame, printing and polycarbonate</h3><span class="tag">fits a Bambu Lab A1 (256 × 256 × 256 mm)</span></div>
+    <div><h4>Build</h4><ul>
+      <li><b>Metal carries the load:</b> goBILDA U-channel rails and uprights, a 1/8 in aluminum belly plate and turret deck, shafts, and the 1/2 in tube.</li>
+      <li><b>Fits the A1 and builds easily:</b> anything longer than 250 mm is split at a seam with metal behind it, a 15 mm overlap, alignment pegs and at least 2 <b>official goBILDA M4 screws into captive goBILDA nylock nuts</b>. Parts locate themselves on the 8 mm grid and only fit one way, everything uses one hex-key size, and every mechanism bolts on as a module with 4 screws or fewer.</li>
+      <li><b>Every printed part is its own part file</b>, inserted into its assembly as a component, and each one's bounding box is ≤ 250 mm on every side so it fits the A1 bed. The full register is in the CAD spec.</li>
+      <li><b>Durable prints:</b> 5.6 mm walls (≥ 5 perimeters at 0.4 mm nozzle), 40 % gyroid, 100 % on gears and hubs, M3/M4 heat-set inserts on every joint. ASA or PETG for the shell, CF-PETG for brackets and arms, TPU for bumpers and stop faces.</li>
+      <li><b>How the shell splits for the A1:</b> <b>6 printed shell pieces</b> (left/right front wall with the curl and the guide wall, left/right rear wall with the corner, left/right rear-lower panels). Every piece bolts straight to the goBILDA channel with M4 on the 8 mm grid, so the pieces don't depend on each other for strength.</li>
+      <li><b>Seams:</b> neighboring pieces meet at a 10 mm overlapping lap joint with two M3 screws into heat-set inserts. Seams sit at a channel or upright so each one has metal behind it.</li>
+      <li><b>Polycarbonate (1.5 mm):</b> top deck cover (too big to print in one piece), rear service door, and transfer channel walls. Cut with a scoring knife or have it routed, then drill to the 8 mm grid.</li>
+    </ul></div>
+    <div><h4>Why</h4><ul>
+      <li>Bolting each piece to metal means a cracked panel is a 5-minute swap, and a hit doesn't load the print seams.</li>
+      <li>Polycarbonate bends instead of cracking, which is exactly what large flat covers need.</li>
+    </ul></div>
+  </div>
+  <div class="tbl"><table>
+    <thead><tr><th>Printed part</th><th>Qty</th><th class="num">Bounding box (mm)</th><th>Material</th><th>Joins to</th></tr></thead>
+    <tbody>
+      <tr><td>Front side wall with curl + guide wall</td><td>2 (mirrored)</td><td class="num">250 × 175 × 145</td><td>ASA/PETG</td><td>Rail + front upright (M4), lap joint to rear wall</td></tr>
+      <tr><td>Rear side wall with corner</td><td>2 (mirrored)</td><td class="num">220 × 60 × 205</td><td>ASA/PETG</td><td>Rail + rear upright (M4), lap to front wall and rear-lower panel</td></tr>
+      <tr><td>Rear-lower panel</td><td>2 (mirrored)</td><td class="num">170 × 10 × 60</td><td>ASA/PETG</td><td>Belly plate edge (M4), door hinge</td></tr>
+      <tr><td>Flower-ramp bar half</td><td>2</td><td class="num">185 × 40 × 8</td><td>CF-PETG</td><td>Splice plate + arm foot (M4)</td></tr>
+      <tr><td>Flower-ramp arm</td><td>2 (mirrored)</td><td class="num">175 × 26 × 22</td><td>CF-PETG</td><td>Tube clamp (M3 pinch) + bar (M4)</td></tr>
+      <tr><td>Turret side plate</td><td>2 (mirrored)</td><td class="num">175 × 6.4 × 180</td><td>CF-PETG</td><td>Turret plate (M4)</td></tr>
+      <tr><td>Hood shell + sector gear</td><td>1</td><td class="num">120 × 115 × 145</td><td>CF-PETG</td><td>Pivots on flywheel shaft bearings</td></tr>
+      <tr><td>Transfer ribs, tubing hubs, guides, stops, sign plates</td><td>many</td><td class="num">all &lt; 120</td><td>PETG / TPU</td><td>M3/M4 to channel or polycarbonate</td></tr>
+    </tbody></table></div>
+
+  </section>
+
+<section id="allocation">
+  <div><h2>Motors, servos and speeds</h2><p class="intro">R503 allows 8 motors and 8 servos across every configuration used at an event.</p></div>
+  <div class="two">
+    <div class="tbl"><table>
+      <thead><tr><th>Port</th><th>Motor</th><th>Job</th></tr></thead>
+      <tbody>
+        <tr><td class="mono">CH 0–3</td><td>4 × YJ 312 rpm</td><td>Mecanum drive</td></tr>
+        <tr><td class="mono">EH 0</td><td>YJ 1150 rpm</td><td>Intake roller + vectoring wheels</td></tr>
+        <tr><td class="mono">EH 1</td><td>YJ 1150 rpm</td><td>Tubing transfer, ≈ 2:1 down</td></tr>
+        <tr><td class="mono">EH 2–3</td><td>2 × 6000 rpm</td><td>Flywheel, encoder on one for velocity PIDF</td></tr>
+        <tr><td class="mono">EH 0 enc</td><td>REV Through Bore</td><td>Turret angle</td></tr>
+      </tbody></table></div>
+    <div class="tbl"><table>
+      <thead><tr><th>Port</th><th>Servo</th><th>Job</th></tr></thead>
+      <tbody>
+        <tr><td class="mono">S0</td><td>goBILDA Dual Mode (continuous)</td><td>Turret</td></tr>
+        <tr><td class="mono">S1</td><td>goBILDA Dual Mode</td><td>Hood angle (sector gear)</td></tr>
+        <tr><td class="mono">S2</td><td>goBILDA Dual Mode</td><td>Feed gate</td></tr>
+        <tr><td class="mono">S3</td><td>Axon MAX+</td><td>Flower ramp (via bumper tube)</td></tr>
+        <tr><td class="mono">S4</td><td>REV Blinkin</td><td>LEDs</td></tr>
+        <tr><td class="mono">S5–S7</td><td>spare</td><td>Axon upgrades for turret/hood if needed</td></tr>
+      </tbody></table></div>
+  </div>
+  <div class="tbl"><table>
+    <thead><tr><th>Motor</th><th>Old robot</th><th>New</th><th>Surface / output speed</th><th>Why this speed</th></tr></thead>
+    <tbody>
+      <tr><td>Flywheel × 2</td><td class="mono">6000 (HD Hex bare)</td><td class="mono">6000, 1:1</td><td class="mono">82 mm: up to ≈ 25 m/s rim</td><td>Shots need ≈ 8–11 m/s, so 3500–5000 rpm with headroom for battery sag.</td></tr>
+      <tr><td>Intake</td><td class="mono">6000</td><td class="mono">1150 (5.2:1)</td><td class="mono">72 mm: ≈ 4.3 m/s</td><td>≈ 2.5× drive speed. At 6000 rpm balls bounce off.</td></tr>
+      <tr><td>Transfer</td><td class="mono">312 (windmill)</td><td class="mono">1150, ≈ 2:1 down</td><td class="mono">tips ≈ 2.3 m/s</td><td>About 2× the old windmill. Intake to gate in ≈ 0.3 s.</td></tr>
+      <tr><td>Turret</td><td class="mono">—</td><td class="mono">Dual Mode → 2.75:1</td><td class="mono">servo speed ÷ 2.75</td><td>Test while driving and spinning. Axon MAX+ is the upgrade.</td></tr>
+      <tr><td>Drive × 4</td><td class="mono">—</td><td class="mono">312 (or 435)</td><td class="mono">104 mm: 5.6 ft/s</td><td>312 resists pushing.</td></tr>
+    </tbody></table></div>
+</section>
+
+<section id="parts">
+  <div><h2>Parts list</h2><p class="intro">Rough US list prices for planning. <span class="pill own">own</span> means you already have it, so it isn't in the new-spend total. <span class="pill chk">verify</span> means check the exact SKU or length before ordering.</p></div>
+  <div class="tbl"><table id="parts-t">
+    <thead><tr><th class="num">Qty</th><th>Part</th><th>Source / SKU</th><th>Notes</th><th class="num">≈ $</th></tr></thead>
+    <tbody></tbody>
+  </table></div>
+</section>
+
+<section id="rules">
+  <div><h2>Rules check</h2><p class="intro">Against the Competition Manual HTML (includes changes through about TU08) plus TU09.</p></div>
+  <div class="tbl"><table>
+    <thead><tr><th>Rule</th><th>Requirement</th><th>How this design meets it</th><th></th></tr></thead>
+    <tbody>
+      <tr><td class="mono">R102/R103</td><td>Start inside 18 × 18 × 18 in, held there by the robot (team target 17.7 in)</td><td>Stowed size is in the spec strip above, measured from the model. The flower frame is held up by servo in INIT and by surgical tubing when unpowered.</td><td><span class="pill ok">ok</span></td></tr>
+      <tr><td class="mono">R105</td><td>After start, stay in an 18 × 24 in footprint × 29 in tall, limited physically (team target 23.7 in)</td><td>Only the flower frame expands (forward), stopped by printed hard stops. The turret's swing radius stays inside the 18 in footprint at every angle.</td><td><span class="pill ok">ok</span></td></tr>
+      <tr><td class="mono">R501/R503</td><td>Legal motors, ≤ 8</td><td>8 goBILDA Yellow Jacket / 5000 Series motors.</td><td><span class="pill ok">ok</span></td></tr>
+      <tr><td class="mono">R502</td><td>Servos ≤ 8 W out and ≤ 4 A stall at 6 V</td><td>Axon MAX+ and goBILDA Dual Mode 2000-0025-0003 are named in the manual. Check the specs of Axon MINI / MINI+ or goBILDA Super Speed before using them.</td><td><span class="pill ok">ok</span></td></tr>
+      <tr><td class="mono">R301/R303</td><td>No game-specific COTS mechanisms, COTS items single DOF</td><td>The goBILDA turret is a general-purpose bearing and gear set, not a BIOBUZZ mechanism. Mecanum and odometry pods are named exceptions.</td><td><span class="pill ok">ok</span></td></tr>
+      <tr><td class="mono">R201/R202</td><td>No sharp edges, no tile damage, no entanglement</td><td>Tubing ends captured in hubs, chain and belts guarded inside the frame, skirts chamfered.</td><td><span class="pill ok">ok</span></td></tr>
+      <tr><td class="mono">R204</td><td>No suction or floor grabbing</td><td>Push resistance from weight, low CG and 30A rollers only.</td><td><span class="pill ok">ok</span></td></tr>
+      <tr><td class="mono">R401–R403</td><td>≥ 2 number signs, ≥ 90° apart, 6.5 × 2.5 in, white numerals ≈ 2.25 in, not lit</td><td>Plates on both sides and the rear, with swappable red/blue inserts.</td><td><span class="pill ok">ok</span></td></tr>
+      <tr><td class="mono">R601/R603</td><td>One legal 12 V NiMH, one approved switch, accessible</td><td>REV Slim REV-31-1302, REV switch REV-31-1387 recessed in the rear panel.</td><td><span class="pill ok">ok</span></td></tr>
+      <tr><td class="mono">R605/R609/R610</td><td>No frame current, wire gauge, color code</td><td>Resistive ground strap only, 18 AWG power, red/black.</td><td><span class="pill ok">ok</span></td></tr>
+      <tr><td class="mono">R701/R702</td><td>One Control Hub + ≤ 1 Expansion Hub, Limelight 3A legal (3G banned)</td><td>Control Hub + Expansion Hub + Limelight 3A.</td><td><span class="pill ok">ok</span></td></tr>
+      <tr><td class="mono">G408</td><td>No control of opponent NECTAR</td><td>The flower-ramp tube sits 3.1 in off the tiles across the mouth, so NECTAR can't enter.</td><td><span class="pill ok">ok</span></td></tr>
+      <tr><td class="mono">G407</td><td>Control ≤ 4 scoring elements</td><td>The ball path holds 4. Sensors count and reverse the intake on a 5th. Balls stuck under the intake count (QA34), so keep the bumper bar low enough.</td><td><span class="pill ok">ok</span></td></tr>
+      <tr><td class="mono">G409</td><td>Don't catch balls from a tipping HIVE</td><td>The hood shell covers the shooter mouth from above. Drivers keep clear.</td><td><span class="pill chk">drive</span></td></tr>
+      <tr><td class="mono">G415/G418</td><td>No grabbing field elements, only POLLEN out of the FLOWER bottom</td><td>The open frame only pushes and guides, with no hooks.</td><td><span class="pill ok">ok</span></td></tr>
+    </tbody></table></div>
+</section>
+
+<section id="edge">
+  <div><h2>What separates top teams</h2><p class="intro">Patterns from the research and the reference robots that go beyond your list.</p></div>
+  <div class="list">
+    <div><p><b>Pick one ball and tune for it.</b> This robot is POLLEN only: one fixed compression everywhere, and an excluder bar that keeps NECTAR out. A single-purpose robot is more consistent than one that adapts to two ball sizes.</p></div>
+    <div><p><b>Aim from odometry, correct with vision.</b> HIVE tags face down and move when it tips. Pinpoint drives the turret and the Limelight relocalizes (11138, 25905). Then add shoot-on-the-move using robot velocity.</p></div>
+    <div><p><b>Flywheel inertia plus gated feeding.</b> Steel mass, velocity PIDF with battery compensation, feed only inside the speed window.</p></div>
+    <div><p><b>Shot tables with hood and RPM together</b>, over distance × ball type (11138's bilinear tables, 20357, 21813).</p></div>
+    <div><p><b>Driver feedback.</b> LEDs and rumble for "at speed + locked", ball count, "4 held" (23224, 20357, 25905, Sunshine's side LEDs).</p></div>
+    <div><p><b>Plan the alliance split.</b> Since this robot skips NECTAR, agree with your partner who scores FLOWER ownership and the bottom-NECTAR bonus in the last 60 s, while you keep tipping the HIVE.</p></div>
+    <div><p><b>Fixed-shot test rig first, then the turret.</b> Prototype passive hood rollers against a powered counter-roller before committing (23511's iteration path).</p></div>
+    <div><p><b>Pit-crew design.</b> Rear door, one-latch battery, spare prints, 4-screw modules, clean odometry wheels every match (12862).</p></div>
+    <div><p><b>Simulate before metal.</b> Run this robot's cycle time in your simulator against the 4- and 7-tip POLLINATOR RP thresholds.</p></div>
+  </div>
+</section>
+
+<section id="open">
+  <div><h2>Check before ordering</h2></div>
+  <div class="note"><b>Unverified:</b> the turret housing's outer size and thickness and the ring gear tooth count. The model assumes ≈ 6.2 in across the flats, 0.47 in thick and a 176T ring (from 64T × 2.75). <b>Download goBILDA's STEP file and drop it into Onshape</b> before finalizing the deck. Also unverified: HIVE tip count, ball weights, SKUs marked "verify", and R502 specs for servos not named in the manual. The 3D model is a layout concept, not CAD.</div>
+  <div class="list">
+    <div><p><b>Week 1–2:</b> shooter test rig through the actual goBILDA turret bore. Score rate for POLLEN and NECTAR from 3 distances, passive rollers vs counter-roller.</p></div>
+    <div><p><b>Week 2–3:</b> drivetrain plus Gecko intake. Corner pickup, both ball sizes, push test against last year's robot.</p></div>
+    <div><p><b>Week 3–4:</b> tubing incline and chimney into the turret. Time ball-to-ball spacing at the gate.</p></div>
+    <div><p><b>Week 4–5:</b> flower frame, wiring pass, skirts and signs, then a full inspection self-check.</p></div>
+  </div>
+</section>
+
+<section id="cad">
+  <div><h2>CAD handoff</h2><p class="intro"><b>The 3D model on this page is a rough layout, and some parts overlap.</b> The real CAD must have zero interference, checked after every build step and through every motion (spec section 0D). Each mechanism is also <b>tested as it's built</b> (spec section 14): ball-path, motion and interference studies in CAD, center of gravity and tip-angle, stress simulation on printed parts, a shot-trajectory model that produces the starting hood/RPM table, a match run in your existing BIOBUZZ simulator, and small physical test prints before the full robot. An exact, component-by-component build spec for CAD lives in the repo: <span class="mono">docs/cad/CAD-BUILD-SPEC.md</span>. It covers the coordinate frame, a file and assembly tree, a variables table, every official goBILDA/REV part with SKU and placement in mm, custom-part dimensions, joints, print splits and an envelope checklist.</p></div>
+</section>
+
+<section id="sources">
+  <div><h2>Sources</h2></div>
+  <div class="src">
+    <div>Reference videos: <a href="https://www.youtube.com/watch?v=FqK4_qYN9fA">16010 Astra Machina Behind the Bot</a>, <a href="https://www.youtube.com/watch?v=MyN--jxHr14">23849 × 16750 unofficial 311</a>, <a href="https://www.youtube.com/watch?v=6X-yjufjA7o">14469 HOW Sprint 2</a></div>
+    <div>goBILDA Gear-Driven Turret 3208-0004-0001: <a href="https://www.gobilda.com/gear-driven-turret-2-75-1-ratio-105mm-id/">gobilda.com</a></div>
+    <div>Competition Manual: <a href="https://ftc-resources.firstinspires.org/ftc/game/cm-html">ftc-resources.firstinspires.org/ftc/game/cm-html</a>, TU01–TU09, Q&amp;A <a href="https://game-qa.firstinspires.org/boards/2027/FTC/QA">game-qa.firstinspires.org</a></div>
+    <div>14343 BIOBUZZ thread: <a href="https://www.chiefdelphi.com/t/ftc-14343-escape-velocity-biobuzz-build-thread/524080">chiefdelphi.com</a></div>
+    <div>Stuy 37244–37247: <a href="https://www.chiefdelphi.com/t/stuy-ftc-37244-37245-37246-37247-build-blog-26-27/525071">chiefdelphi.com</a></div>
+    <div>12527/16095 BIOBUZZ: <a href="https://www.chiefdelphi.com/t/ftc-12527-16095-build-thread-2027-biobuzz/525608">chiefdelphi.com</a></div>
+    <div>12736 Electric Mayhem: <a href="https://www.chiefdelphi.com/t/12736-electric-mayhem-green-2025-26-build-thread/506022">chiefdelphi.com</a></div>
+    <div>FTC auto-aiming: <a href="https://www.chiefdelphi.com/t/ftc-auto-aiming/524081">chiefdelphi.com</a></div>
+    <div>23511 Seattle Solvers: <a href="https://www.seattlesolvers.com/robots/decode-2025-26">seattlesolvers.com</a></div>
+    <div>16010 DECODE robot: <a href="https://roboftc.github.io/robots/explorer.html">roboftc Explorer</a></div>
+    <div>11138 code: <a href="https://github.com/FelixYBW/FTC11138">github.com/FelixYBW/FTC11138</a></div>
+    <div>Portfolios: <a href="https://yellowiot.netlify.app/portfolio.pdf">25905</a>, <a href="https://teamkillawatt-org.pages.dev/assets/decode-portfolio.pdf">20357</a>, <a href="https://a2go.ing/media/files/A2GO-Portfolio_2025-12-11.pdf">30444</a></div>
+    <div>gm0 turrets: <a href="https://gm0.org/en/latest/docs/common-mechanisms/turrets/full-turret.html">gm0.org</a></div>
+    <div>goBILDA <a href="https://www.gobilda.com/gripforce-mecanum-wheel-set-o104mm-40a-durometer-rollers/">GripForce mecanum</a>, <a href="https://www.gobilda.com/5000-series-12vdc-motor/">5000 Series motor</a></div>
+  </div>
+</section>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+/* ---------------- Parts list ---------------- */
+const PARTS = [
+ ["Drivetrain"],
+ [4,"Yellow Jacket motor, 312 rpm (19.2:1)","goBILDA 5203-2402-0019","Drive. 5203-2402-0014 (435 rpm) for speed",47,"chk"],
+ [1,"GripForce Mecanum wheel set, 104 mm","goBILDA","4 wheels",170],
+ [1,"GripForce 30A roller pack","goBILDA","Softer rollers, more push resistance",40,"chk"],
+ [2,"HTD 5 mm belt + 2 pulleys, 9 mm wide","goBILDA / Misumi","Front motors to front wheels, 1:1",18,"chk"],
+ [2,"1120 Series U-Channel, ≈ 13.6 in","goBILDA (cut stock)","Side rails",22,"chk"],
+ [4,"1120 Series U-Channel, ≈ 5.3 in","goBILDA","Uprights to turret deck",12,"chk"],
+ [1,"Aluminum belly plate 1/8 in, ≈ 10 × 10 in","6061 / SendCutSend","Ties rails, carries battery, pod cutouts",35],
+ [8,"8 mm REX shaft + flanged bearings","goBILDA","Wheel axles",8],
+ [1,"Hardware kit: M4 screws, nylocs, standoffs","goBILDA","",45],
+ ["Odometry (bottom)"],
+ [1,"Pinpoint odometry computer","goBILDA 3110-0002-0001","IMU + 2 pod inputs over I2C",70,"chk"],
+ [2,"4-bar odometry pod","goBILDA 3110-0001-0001","Under the belly plate: forward + strafe",55,"chk"],
+ ["Intake"],
+ [1,"Yellow Jacket motor, 1150 rpm (5.2:1)","goBILDA 5203-2402-0005","Intake roller",47],
+ [9,"GripForce Gecko wheel, 72 mm","goBILDA","Middle 9 slots, fixed height, ≈ 0.6 in squeeze on POLLEN",6,"chk"],
+ [4,"Vectoring wheel ≈ 72 mm, mecanum-style (2 left-hand, 2 right-hand)","small mecanum wheel, or printed hub + rollers","Outer 2 slots each side, push balls inward",15,"chk"],
+ [1,"1/2 in aluminum tube, 17 in + 2 flanged bearings","goBILDA 1/2 in tube (verify)","Flower-ramp shaft + NECTAR excluder (bottom 3.1 in off tiles)",18],
+ [1,"REV Color Sensor V3","REV-31-1557","Throat: ball count",25],
+ [1,"UHMW tape 1 in","McMaster","Angled guides + curled wall noses",12],
+ ["Transfer"],
+ [1,"Yellow Jacket motor, 1150 rpm (5.2:1)","goBILDA 5203-2402-0005","Transfer, sprocketed ≈ 2:1 down",47],
+ [1,"Surgical tubing 3/8 in OD (1/4 in ID), 10 ft","McMaster / Amazon","Transfer fingers",18],
+ [1,"Surgical tubing 3/16 in ID, 5 ft","McMaster","Flower ramp return spring",10],
+ [5,"Hex/REX shaft 8 mm, ≈ 5 in + bearings","goBILDA","Tubing shafts",9],
+ [20,"Printed tubing hubs (clamp style)","printed CF-PETG","100 % infill",0],
+ [1,"Grip mat (dimpled rubber), 12 × 24 in","Amazon / McMaster","Incline + chimney walls",15],
+ [1,"#25 roller chain 3 ft + 4 sprockets","goBILDA / AndyMark","Right-side stage link",30,"chk"],
+ [3,"HTD 5 mm belt + pulleys","goBILDA","Left-side stage link",15,"chk"],
+ [1,"REV 2m distance sensor","REV-31-1505","Under the gate: ball timing",25],
+ ["Turret and gate"],
+ [1,"Gear-Driven Turret, 2.75:1, 105 mm ID","goBILDA 3208-0004-0001","Includes 64T gear + 1-side 2-post mount + screws",170,"own"],
+ [1,"goBILDA Dual Mode servo (continuous mode) + servo hub","goBILDA 2000-0025-0003","Turret drive. You already own these",0,"own"],
+ [1,"REV Through Bore Encoder + MOD 0.8 pinion","REV-11-1271","Turret angle feedback (required)",55],
+ [1,"goBILDA Dual Mode servo","goBILDA 2000-0025-0003","Feed gate. You already own these",0,"own"],
+ [1,"Feed gate plate, 2.3 mm aluminum or printed","SendCutSend / printed","Pear shape with lightening holes, like photo 6",15],
+ [1,"Printed turret stop dog + post, TPU faces","printed","±170° hard stops",0],
+ [1,"Aluminum turret deck plate 1/8 in, ≈ 14 × 9.5 in","6061 / SendCutSend","Cutout for 105 mm bore",45],
+ ["Shooter"],
+ [2,"6000 rpm motor","goBILDA 5000 Series or 5203-2402-0001","Flywheel, belted 1:1",50,"chk"],
+ [2,"Steel flywheel 82 mm / 152 g","goBILDA 3628-0032-0082","Inertia mass",22,"chk"],
+ [3,"Compliant contact wheel ≈ 82 mm, 45A","AndyMark Stealth / Gecko","Ball contact",12,"chk"],
+ [7,"Hood roller: printed sleeve on 4 mm shaft + 2 × 684ZZ","printed + bearings","Spring-loaded liner, passive anti-backspin",4],
+ [2,"GT2/HTD5 belt + pulley pair","goBILDA / Misumi","Motor to flywheel",18],
+ [1,"goBILDA Dual Mode servo","goBILDA 2000-0025-0003","Hood via ≈ 3:1 printed sector gear. You already own these",0,"own"],
+ [1,"Printed sector gear with TPU end stops + pinion bracket","printed","Hood hard limits at 45° and 75°",0],
+ [1,"Limelight 3A","Limelight","On turret, pitched ≈ 50° up",200,"own"],
+ ["Flower ramp"],
+ [1,"Axon MAX+ + aluminum 25T clamp horn","Axon","Drives the bumper tube via 1:1 GT2 belt",55],
+ [1,"GT2 belt + 2 pulleys (one 1/2 in tube clamp)","goBILDA / Misumi","Servo to tube",12,"chk"],
+ [1,"Ramp: 2 bar halves + splice + 2 arms (print 3 sets)","docs/cad/mini_flower_wedge.scad","PETG / CF-PETG",0],
+ ["Electronics and wiring"],
+ [1,"REV Control Hub","REV-31-1595","",0,"own"],
+ [1,"REV Expansion Hub","REV-31-1153","",0,"own"],
+ [3,"REV Slim battery 12 V NiMH","REV-31-1302","Legal per R601",62],
+ [1,"REV main power switch","REV-31-1387","Recessed rear right",25],
+ [1,"REV Blinkin LED driver + 5 V strip","REV-11-1105","Driver feedback",45],
+ [1,"REV Servo Hub (optional)","REV-11-1855","6 V for the flower-ramp Axon",60,"chk"],
+ [1,"XT30, 18 AWG silicone wire, heat shrink","Amazon / Digi-Key","Power runs",35],
+ [1,"REV resistive ground strap","REV","Only legal frame ground (R605)",10],
+ ["Printed shell and signs"],
+ [3,"ASA or PETG filament 1 kg","Polymaker / Bambu","Shell: 8 pieces sized for the A1 bed",28],
+ [1,"Polycarbonate sheet 1.5 mm (1/16 in), 24 × 24 in","McMaster / TAP Plastics","Top cover, rear door, transfer walls",30],
+ [3,"PETG / CF-PETG filament 1 kg","Polymaker / Bambu","Ball path, hubs, turret plates, ramp",30],
+ [1,"TPU 95A filament 1 kg","Polymaker / Bambu","Bumpers, stop faces, roller sleeves",30],
+ [1,"Heat-set inserts M4 + M3, 100 pcs","CNC Kitchen / Ruthex","Every bolted printed joint",18],
+ [3,"Number plates with red/blue inserts","printed","Sides + rear (R401–R403)",0],
+];
+(function(){
+  const tb=document.querySelector('#parts-t tbody'); let total=0, html='';
+  for(const r of PARTS){
+    if(r.length===1){html+=`<tr class="group"><td colspan="5">${r[0]}</td></tr>`;continue;}
+    const [q,name,sku,note,cost,flag]=r; const line=q*cost; const own=flag==='own';
+    if(!own) total+=line;
+    const pill = own?' <span class="pill own">own</span>':flag==='chk'?' <span class="pill chk">verify</span>':'';
+    html+=`<tr><td class="num">${q}</td><td>${name}${pill}</td><td><code>${sku}</code></td><td>${note}</td><td class="num">${own?'—':line?line.toLocaleString():'—'}</td></tr>`;
+  }
+  html+=`<tr class="total"><td></td><td colspan="3">Estimated new spend (excludes owned turret, hubs and Limelight)</td><td class="num">≈ $${(Math.round(total/50)*50).toLocaleString()}</td></tr>`;
+  tb.innerHTML=html;
+})();
+
+/* ---------------- 3D model (inches, y up, +z = robot front, +x = robot right) ---------------- */
+const PI=Math.PI, V3=THREE.Vector3;
+const mat=(c,o={})=>new THREE.MeshStandardMaterial({color:c,roughness:o.r??0.55,metalness:o.m??0.05,transparent:o.op!==undefined,opacity:o.op??1,side:o.ds?THREE.DoubleSide:THREE.FrontSide});
+const M={
+  alu:mat(0xb9c0c8,{m:.55,r:.38}), aluDark:mat(0x8a929c,{m:.5,r:.4}),
+  print:mat(0xe0a526,{r:.6}), printDark:mat(0xb07a12,{r:.6}), printClear:mat(0xe0a526,{op:.45,r:.5}),
+  tpu:mat(0x3a3e45,{r:.85}), gecko:mat(0x7d828a,{r:.9}), rubber:mat(0x1f2124,{r:.9}), tube:mat(0xe6c27a,{r:.6}),
+  can:mat(0x9aa1a9,{m:.6,r:.35}), gear:mat(0xe8c33a,{m:.3,r:.45}), steel:mat(0xd0d4d8,{m:.8,r:.25}),
+  elec:mat(0x2b2f35,{r:.6}), elecHi:mat(0x5ab4ff,{r:.4}), rev:mat(0xf26a21,{r:.5}), black:mat(0x15171a,{r:.6}),
+  door:mat(0x8fa0b3,{op:.28,r:.2,ds:true}), lens:mat(0x0b0d10,{m:.2,r:.1}), led:mat(0x7cff8a,{r:.3}),
+  pink:mat(0xe98fb5,{r:.6}), pc:mat(0x7f93a8,{op:.42,r:.15,ds:true}), belt:mat(0x26282c,{r:.8}), chain:mat(0x6b7078,{m:.7,r:.4}), red:mat(0xd2302b,{r:.5}), mat:mat(0x202226,{r:.95}),
+};
+function box(p,w,h,d,x,y,z,m){const me=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);me.position.set(x,y,z);p.add(me);return me;}
+function cyl(p,r,len,axis,x,y,z,m,seg=28){const me=new THREE.Mesh(new THREE.CylinderGeometry(r,r,len,seg),m);if(axis==='x')me.rotation.z=PI/2;else if(axis==='z')me.rotation.x=PI/2;me.position.set(x,y,z);p.add(me);return me;}
+function ring(p,rin,rout,h,x,y,z,m,seg=56){const pts=[new THREE.Vector2(rin,-h/2),new THREE.Vector2(rout,-h/2),new THREE.Vector2(rout,h/2),new THREE.Vector2(rin,h/2),new THREE.Vector2(rin,-h/2)];const me=new THREE.Mesh(new THREE.LatheGeometry(pts,seg),m);me.position.set(x,y,z);p.add(me);return me;}
+function grp(p,x=0,y=0,z=0){const g=new THREE.Group();g.position.set(x,y,z);p.add(g);return g;}
+function wallSeg(p,a,b,y0,y1,t,m){const dx=b[0]-a[0],dz=b[1]-a[1],L=Math.hypot(dx,dz);const me=box(p,t,y1-y0,L+0.02,(a[0]+b[0])/2,(y0+y1)/2,(a[1]+b[1])/2,m);me.rotation.y=Math.atan2(dx,dz);return me;}
+function bez(p0,p1,p2,t){const u=1-t;return[u*u*p0[0]+2*u*t*p1[0]+t*t*p2[0],u*u*p0[1]+2*u*t*p1[1]+t*t*p2[1]];}
+// thin box between two (y,z) points in plane x
+function linkYZ(p,x,a,b,h,t,m){const dy=b[0]-a[0],dz=b[1]-a[1],L=Math.hypot(dy,dz);const me=box(p,t,h,L,x,(a[0]+b[0])/2,(a[1]+b[1])/2,m);me.rotation.x=-Math.atan2(dy,dz);return me;}
+function motor(p,axis,x,y,z,dir=1){
+  const g=grp(p,x,y,z); const off=d=>axis==='x'?[d*dir,0,0]:axis==='y'?[0,d*dir,0]:[0,0,d*dir];
+  cyl(g,0.74,1.8,axis,...off(0.9),M.gear); cyl(g,0.72,2.4,axis,...off(3.0),M.can); cyl(g,0.16,0.5,axis,...off(-0.25),M.steel); return g;}
+function mecanum(p,x,y,z,hand){
+  const g=grp(p,x,y,z);
+  cyl(g,1.15,1.45,'x',0,0,0,M.black);
+  cyl(g,1.75,0.18,'x',0.66,0,0,M.gear); cyl(g,1.75,0.18,'x',-0.66,0,0,M.gear);
+  for(let i=0;i<10;i++){const pv=grp(g);pv.rotation.x=i/10*2*PI;const q=grp(pv,0,1.62,0);q.rotation.y=hand*PI/4;cyl(q,0.43,1.5,'x',0,0,0,M.rubber,14);}
+  return g;}
+function vectorWheel(p,x,y,z,hand){ // small mecanum-style wheel, rollers at 45 deg, mirrored per side
+  const g=grp(p,x,y,z); cyl(g,0.95,0.7,'x',0,0,0,M.black);
+  cyl(g,1.2,0.12,'x',0.42,0,0,M.gear); cyl(g,1.2,0.12,'x',-0.42,0,0,M.gear);
+  for(let i=0;i<9;i++){const pv=grp(g);pv.rotation.x=i/9*2*PI;const q=grp(pv,0,1.12,0);q.rotation.y=hand*PI/4;cyl(q,0.3,1.0,'x',0,0,0,M.tpu,12);}
+  return g;}
+function tubingShaft(p,y,z,len,phase=0){ // shaft along x with clamp hubs and radial tubing fingers
+  cyl(p,0.16,len,'x',0,y,z,M.steel);
+  const n=4; for(let i=0;i<n;i++){const x=-len/2+0.6+i*(len-1.2)/(n-1);
+    cyl(p,0.45,0.5,'x',x,y,z,M.printDark,16);
+    for(let k=0;k<4;k++){const g=grp(p,x,y,z);g.rotation.x=k*PI/2+phase+i*0.4;cyl(g,0.19,1.05,'y',0,0.95,0,M.tube,10);} } }
+function signTex(color){
+  const c=document.createElement('canvas');c.width=512;c.height=200;const x=c.getContext('2d');
+  x.fillStyle=color;x.fillRect(0,0,512,200);x.fillStyle='#fff';x.font='800 150px Archivo, Arial Narrow, Arial, sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillText('26123',256,108);
+  const t=new THREE.CanvasTexture(c);t.anisotropy=4;return t;}
+const signMats={blue:new THREE.MeshStandardMaterial({map:signTex('#1f5fbf'),roughness:.6}),red:new THREE.MeshStandardMaterial({map:signTex('#c62828'),roughness:.6})};
+const signMeshes=[];
+function sign(p,x,y,z,ry){const me=new THREE.Mesh(new THREE.PlaneGeometry(7,2.7),signMats.blue);me.position.set(x,y,z);me.rotation.y=ry;p.add(me);signMeshes.push(me);return me;}
+
+const scene=new THREE.Scene();
+const root=new THREE.Group(); scene.add(root);
+const skin=new THREE.Group(); root.add(skin);
+let turretG, rampG, hoodG, gateG;
+
+(function build(){
+  const R=root;
+  /* ---- chassis ---- */
+  for(const s of[-1,1]){
+    box(R,1.89,1.89,13.6,s*5.72,2.05,-1.6,M.alu);
+    box(R,1.89,5.3,1.89,s*5.72,5.65,1.0,M.alu);
+    box(R,1.89,5.3,1.89,s*5.72,5.65,-6.6,M.alu);
+  }
+  box(R,10.1,0.125,9.6,0,1.0,-3.7,M.alu);                         // belly plate
+  const deck=new THREE.Shape(); deck.moveTo(-6.95,-7.55); deck.lineTo(6.95,-7.55); deck.lineTo(6.95,1.95); deck.lineTo(-6.95,1.95); deck.lineTo(-6.95,-7.55);
+  const hole=new THREE.Path(); hole.absarc(0,-2.5,2.2,0,2*PI,false); deck.holes.push(hole);
+  const dg=new THREE.ExtrudeGeometry(deck,{depth:0.125,bevelEnabled:false}); const dm=new THREE.Mesh(dg,M.alu); dm.rotation.x=PI/2; dm.position.y=8.42; R.add(dm); // deck plate with bore cutout (shape y -> world z)
+  /* ---- drive: wheels + horizontal inboard motors ---- */
+  for(const s of[-1,1]){
+    mecanum(R,s*7.55,2.05,3.6,s>0?1:-1);
+    mecanum(R,s*7.55,2.05,-6.0,s>0?-1:1);
+    cyl(R,0.16,3.0,'x',s*6.0,2.05,3.6,M.steel); cyl(R,0.16,3.0,'x',s*6.0,2.05,-6.0,M.steel);
+    motor(R,'x',s*4.75,2.05,-3.4,-s);                               // rear: belted (frees the rear bay for the battery)
+    linkYZ(R,s*4.7,[2.05,-3.4],[2.05,-6.0],1.3,0.14,M.belt);
+    cyl(R,0.65,0.4,'x',s*4.7,2.05,-3.4,M.printDark); cyl(R,0.65,0.4,'x',s*4.7,2.05,-6.0,M.printDark);
+    motor(R,'x',s*4.75,2.05,0.6,-s);                                // front: belted, under the incline
+    linkYZ(R,s*4.75,[2.05,0.6],[2.05,3.6],1.3,0.14,M.belt);       // HTD belt inside the rail
+    cyl(R,0.65,0.4,'x',s*4.75,2.05,0.6,M.printDark); cyl(R,0.65,0.4,'x',s*4.75,2.05,3.6,M.printDark);
+  }
+  /* ---- skirts, rear panel, signs (toggleable) ---- */
+  /* fully enclosed printed shell: U-shaped tub with rounded corners and rounded top edge, open only at the intake mouth */
+  (function shell(){
+    const X=8.75, Zf=5.6, Zr=-8.75, rc=0.9, t=0.22, Zn=8.75;   // 5.6 mm printed walls
+    const outline=(o)=>{ const x=X-o, zr=Zr+o, r=rc-o; const pts=[[x,Zf]];
+      for(let i=0;i<=10;i++){const a=i/10*PI/2; pts.push([x-r+r*Math.cos(a), zr+r-r*Math.sin(a)]);}
+      for(let i=0;i<=10;i++){const a=PI/2+i/10*PI/2; pts.push([-x+r+r*Math.cos(a), zr+r-r*Math.sin(a)]);}
+      pts.push([-x,Zf]); return pts; };
+    const out=outline(0), inn=outline(t).reverse();
+    const sh=new THREE.Shape(); [...out,...inn].forEach((p,i)=>i?sh.lineTo(p[0],-p[1]):sh.moveTo(p[0],-p[1]));
+    const g=new THREE.ExtrudeGeometry(sh,{depth:7.6,bevelEnabled:true,bevelThickness:0.25,bevelSize:0.07,bevelSegments:5,curveSegments:12});
+    const m=new THREE.Mesh(g,M.print); m.rotation.x=-PI/2; m.position.y=0.55; skin.add(m);
+    // front of each side wall: SAME wall continued forward, ending in a rounded nose whose inside curls back
+    // into the intake (smooth curve on both sides) and stops in front of the vectoring wheels
+    for(const sd of[-1,1]){
+      const pts=[[X,Zf-0.4],[X,Zn-0.2]];
+      for(let i=1;i<=8;i++){const a=i/8*PI/2; pts.push([X-0.2+0.2*Math.cos(a), Zn-0.2+0.2*Math.sin(a)]);}
+      for(let i=1;i<=10;i++) pts.push(bez([X-0.2,Zn],[X-0.55,Zn-0.02],[X-0.55,Zn-0.35],i/10));
+      for(let i=1;i<=10;i++) pts.push(bez([X-0.55,Zn-0.35],[X-0.55,Zn-0.85],[X-t,Zn-1.05],i/10));
+      pts.push([X-t,Zf-0.4]);
+      const ws=new THREE.Shape(); pts.forEach((q,i)=>{const x=sd*q[0], ys=-q[1]; i?ws.lineTo(x,ys):ws.moveTo(x,ys);});
+      const wg=new THREE.ExtrudeGeometry(ws,{depth:5.0,bevelEnabled:true,bevelThickness:0.25,bevelSize:0.07,bevelSegments:5,curveSegments:8});
+      const wm=new THREE.Mesh(wg,M.print); wm.rotation.x=-PI/2; wm.position.y=0.55; skin.add(wm);
+    }
+    // rounded top deck fairing with turret opening
+    const top=new THREE.Shape(); const tx=8.62, tz0=-8.62, tz1=2.2, tr=0.8;
+    top.moveTo(tx,-tz1); top.lineTo(tx,-(tz0+tr)); top.quadraticCurveTo(tx,-tz0,tx-tr,-tz0); top.lineTo(-tx+tr,-tz0); top.quadraticCurveTo(-tx,-tz0,-tx,-(tz0+tr)); top.lineTo(-tx,-tz1); top.lineTo(tx,-tz1);
+    const th=new THREE.Path(); th.absarc(0,2.5,3.55,0,2*PI,true); top.holes.push(th);
+    const sw=new THREE.Path(); sw.absarc(6.4,7.4,0.63,0,2*PI,true); top.holes.push(sw);   // 32 mm finger hole over the power switch
+    const tg=new THREE.ExtrudeGeometry(top,{depth:0.12,bevelEnabled:true,bevelThickness:0.12,bevelSize:0.12,bevelSegments:4,curveSegments:24});
+    const tm=new THREE.Mesh(tg,M.pc); tm.rotation.x=-PI/2; tm.position.y=8.5; skin.add(tm);   // 1.5 mm polycarbonate top cover
+    // removable rear service panel outline + TPU corner bumpers
+    box(skin,9.8,7.0,0.06,0,4.4,-8.82,M.pc);   // 1.5 mm smoked polycarbonate service door (down to the battery bay)
+    for(const sd of[-1,1]){ const b=cyl(skin,0.35,6.9,'y',sd*7.6,4.0,-7.62,M.tpu,20); b.position.x=sd*(X-rc+rc*0.72); b.position.z=Zr+rc-rc*0.72; }
+  })();
+  for(const s of[-1,1]) sign(skin,s*8.835,2.9,-2.4,s*PI/2);
+  sign(skin,0,2.0,-8.835,PI);
+  ring(R,0.63,0.95,0.3,6.4,8.57,-7.4,M.red,28);                                // red printed switch pocket on the deck, rear right
+  box(R,0.55,0.3,0.85,6.4,8.5,-7.4,M.red);                                      // main power switch, 15 mm below the top cover
+  box(R,11.0,5.7,0.06,0,5.1,-7.2,M.pc);                                         // polycarbonate hub tray, bolted to the hub frame
+  box(R,9.6,0.4,0.6,0,2.5,-7.35,M.print); box(R,9.6,0.4,0.6,0,7.95,-7.35,M.print); // printed hub frame rails
+  /* ---- electronics ---- */
+  // battery bay: fixed cradle at the rear under the hubs; lifted out through the folded-down rear door
+  box(R,5.9,1.1,3.2,0,1.62,-6.85,M.elecHi);                       // REV Slim battery (size from REV STEP)
+  // fixed printed cradle (3 walls + lip) bolted to the belly plate; the closed, locked rear door is the 4th wall
+  for(const s of[-1,1]) box(R,0.2,1.1,3.4,s*3.08,1.62,-6.85,M.printDark);
+  box(R,6.36,1.1,0.2,0,1.62,-5.15,M.printDark);
+  for(const s of[-1,1]) box(skin,0.9,0.6,0.25,s*3.6,7.4,-8.78,M.red);   // recessed push-and-turn door latches
+  for(const x of[-2.35,2.35]){ box(R,4.1,5.6,1.0,x,5.25,-8.1,M.elec); box(R,4.1,0.35,1.02,x,7.9,-8.1,M.rev); }
+  box(R,1.6,1.0,0.4,-4.9,7.3,-8.5,M.black); box(R,1.4,0.35,1.4,-3.6,1.25,-0.9,M.elecHi);
+  // odometry: two goBILDA 4-bar pods under the belly plate (forward + strafe), Pinpoint above
+  for(const [x,z,rot] of[[3.6,-2.2,0],[-3.6,-1.2,PI/2]]){const g=grp(R,x,0,z);g.rotation.y=rot;box(g,1.0,0.75,2.6,0,0.58,-0.2,M.elecHi);box(g,0.2,0.35,1.6,0.45,0.75,-0.3,M.aluDark);box(g,0.2,0.35,1.6,-0.45,0.75,-0.3,M.aluDark);cyl(g,0.69,0.45,'x',0,0.69,0.75,M.rubber);cyl(g,0.35,0.5,'x',0,0.69,0.75,M.gear);}
+  for(const s of[-1,1]) box(R,0.6,0.5,9.5,s*4.75,3.3,-2.2,M.printDark);
+  /* ---- intake ---- */
+  for(const s of[-1,1]){
+    vectorWheel(R,s*7.35,3.6,6.8,s);                               // outer vectoring wheels (2 per side incl. the slot below)
+  }
+  cyl(R,0.16,16.6,'x',0,3.6,6.8,M.steel);                         // roller shaft
+  for(let i=0;i<13;i++){const x=-6.3+i*1.05; if(i===0||i===12){vectorWheel(R,x,3.6,6.8,Math.sign(x));continue;} cyl(R,1.42,1.0,'x',x,3.6,6.8,i%4===2?M.tpu:M.gecko,24);} // 2 outer slots each side = vectoring
+  cyl(R,0.25,17.0,'x',0,3.35,8.5,M.alu);                          // 1/2 in tube: flower-ramp shaft AND NECTAR excluder (bottom 3.1 in off tiles)
+  for(const s of[-1,1]){
+    // guide wall: starts flush with the side wall's inner face, follows it back, then curves inward to the channel
+    const segs=[[[s*8.53,7.2],[s*8.53,6.0],[s*7.0,5.8]],[[s*7.0,5.8],[s*4.5,5.45],[s*1.8,5.25]]]; let prev=segs[0][0];
+    for(const [P0,P1,P2] of segs) for(let i=1;i<=12;i++){const q=bez(P0,P1,P2,i/12); wallSeg(R,prev,q,0.35,2.1,0.2,M.print); prev=q;}
+  }
+  box(R,0.25,0.25,2.0,1.95,1.6,5.2,M.black);                       // throat sensor
+  // intake motor (right) chains to the roller outboard of the right vectoring wheel; transfer motor (left) belts to shaft 1
+  motor(R,'x',7.9,4.8,4.8,-1); cyl(R,0.5,0.2,'x',8.15,4.8,4.8,M.chain,16); cyl(R,0.5,0.2,'x',8.15,3.6,6.8,M.chain,16); linkYZ(R,8.15,[4.8,4.8],[3.6,6.8],0.45,0.1,M.chain);
+  motor(R,'x',-3.75,4.8,4.8,-1); cyl(R,0.45,0.2,'x',-3.5,4.8,4.8,M.printDark,16); cyl(R,0.45,0.2,'x',-3.5,5.13,4.38,M.printDark,16); linkYZ(R,-3.5,[4.8,4.8],[5.13,4.38],0.9,0.08,M.belt);
+  /* ---- transfer: tubing incline ---- */
+  const A=[0.3,5.3], B=[4.0,-0.4]; // (y,z) floor start/end
+  const dz=B[1]-A[1], dy=B[0]-A[0], L=Math.hypot(dz,dy), ang=Math.atan2(dy,-dz);
+  const fl=box(R,3.6,0.15,L,0,(A[0]+B[0])/2,(A[1]+B[1])/2,M.print); fl.rotation.x=ang;
+  const gm=box(R,2.9,0.04,L-0.2,0,(A[0]+B[0])/2+0.1,(A[1]+B[1])/2,M.mat); gm.rotation.x=ang;
+  for(const s of[-1,1]){ const w=box(R,0.18,4.4,L,s*1.75,(A[0]+B[0])/2+2.2,(A[1]+B[1])/2,M.printClear); w.rotation.x=ang; }
+  const dir=[dy/L,dz/L], nrm=[-dz/L*-1, -dy/L]; // unit along (y,z); normal up
+  const nY=Math.cos(ang), nZ=Math.sin(ang);
+  const shafts=[];
+  for(const t of[0.5,0.78]){const fy=A[0]+dy*t, fz=A[1]+dz*t; const sy=fy+3.55*nY, sz=fz+3.55*nZ; tubingShaft(R,sy,sz,3.2,t*3); shafts.push([sy,sz]);}
+  /* ---- chimney (static, up through the turret bore) ---- */
+  for(const s of[-1,1]) box(R,0.18,4.5,4.6,s*1.75,6.15,-2.6,M.printClear);
+  box(R,3.6,4.5,0.18,0,6.15,-5.05,M.printClear);                  // back wall
+  box(R,3.6,4.4,0.18,0,6.2,-0.55,M.printClear); box(R,2.9,4.2,0.05,0,6.2,-0.67,M.mat); // front wall + grip mat
+  box(R,3.6,0.15,4.6,0,3.95,-2.6,M.print);                        // chimney floor
+  for(const y of[5.0,6.8]){ tubingShaft(R,y,-4.6,3.2,y); shafts.push([y,-4.6]); }
+  // stage links: belt left, chain right
+  const sorted=[...shafts];
+  for(let i=0;i<sorted.length-1;i++){ linkYZ(R,-2.05,sorted[i],sorted[i+1],0.9,0.1,M.belt); linkYZ(R,2.05,sorted[i],sorted[i+1],0.5,0.12,M.chain); }
+  for(const [y,z] of sorted){ cyl(R,0.55,0.25,'x',-2.05,y,z,M.printDark,16); cyl(R,0.5,0.2,'x',2.05,y,z,M.chain,16); }
+  /* ---- goBILDA gear-driven turret (static housing + rotating ring) ---- */
+  const hs=ring(R,2.25,3.35,0.47,0,8.72,-2.5,M.alu,8); hs.rotation.y=PI/8;  // octagonal housing (verify size from STEP)
+  box(R,0.85,1.55,1.6,3.27,7.5,-0.61,M.black);                     // turret Axon MAX+ (continuous mode) below deck
+  box(R,1.9,0.15,1.9,3.27,8.3,-0.61,M.alu);                        // goBILDA 1-side 2-post mount
+  box(R,1.25,1.25,0.6,-3.27,7.9,-0.61,M.black);                    // REV Through Bore encoder on its own pinion
+  cyl(R,0.62,0.3,'y',-3.27,9.12,-0.61,M.aluDark,32);
+  cyl(R,1.01,0.3,'y',3.27,9.12,-0.61,M.aluDark,40);                // 64T MOD0.8 gear
+  for(let i=0;i<32;i++){const a=i/32*2*PI; box(R,0.08,0.3,0.12,3.27+Math.sin(a)*1.04,9.12,-0.61+Math.cos(a)*1.04,M.aluDark).rotation.y=a;}
+  turretG=grp(R,0,9.12,-2.5);
+  const T=turretG;
+  ring(T,2.07,2.83,0.3,0,0,0,M.aluDark,64);                        // rotating ring gear (≈176T)
+  for(let i=0;i<88;i++){const a=i/88*2*PI;const t=box(T,0.07,0.3,0.1,Math.sin(a)*2.85,0,Math.cos(a)*2.85,M.aluDark);t.rotation.y=a;}
+  ring(T,2.07,4.3,0.2,0,0.25,0,M.print);                           // turret plate (printed or carbon)
+  const sh=new THREE.Shape(); sh.moveTo(-2.3,0); sh.lineTo(4.6,0); sh.lineTo(4.6,3.2); sh.quadraticCurveTo(4.6,4.7,3.2,4.9); sh.lineTo(0.6,6.3); sh.quadraticCurveTo(-1.9,7.0,-2.3,4.9); sh.lineTo(-2.3,0);
+  const sg=new THREE.ExtrudeGeometry(sh,{depth:0.25,bevelEnabled:false});
+  for(const s of[-1,1]){const me=new THREE.Mesh(sg,M.print);me.rotation.y=-PI/2;me.position.set(s>0?2.55:-2.3,0.7,0);T.add(me);}
+  const F=[2.7,2.75];
+  cyl(T,0.16,6.0,'x',0,F[1],F[0],M.steel);
+  for(const x of[-1.15,0,1.15]) cyl(T,1.61,0.6,'x',x,F[1],F[0],M.tpu,30);
+  for(const x of[-1.85,1.85]) cyl(T,1.61,0.35,'x',x,F[1],F[0],M.steel,30);
+  for(const s of[-1,1]) cyl(T,0.7,0.35,'x',s*2.85,F[1],F[0],M.printDark);
+  for(const s of[-1,1]){ const g=grp(T,s*0.15,1.2,-3.2); motor(g,'x',0,0,0,s); cyl(T,0.55,0.35,'x',s*2.85,1.2,-3.2,M.printDark); linkYZ(T,s*2.85,[1.2,-3.2],[F[1],F[0]],1.2,0.12,M.belt); }
+  box(T,5.6,0.25,2.2,0,0.5,-3.2,M.print);
+  // adjustable hood: pivots on the flywheel axis (gap stays constant), driven by Axon MAX+ through a printed sector gear
+  hoodG=grp(T,0,F[1],F[0]);
+  const rHood=4.95, rRol=4.45; let prevP=null;
+  for(let d=140;d<=215;d+=5){const a=d*PI/180;const p=[rHood*Math.cos(a),rHood*Math.sin(a)];
+    if(prevP) linkYZ(hoodG,0,[prevP[1],prevP[0]],[p[1],p[0]],0.18,4.4,M.print); prevP=p;}
+  for(let d=145;d<=205;d+=10){const a=d*PI/180; cyl(hoodG,0.35,4.1,'x',0,rRol*Math.sin(a),rRol*Math.cos(a),M.steel,16);}
+  for(const x of[-2.1,2.1]){ prevP=null; for(let d=140;d<=215;d+=15){const a=d*PI/180;const p=[5.1*Math.cos(a),5.1*Math.sin(a)]; if(prevP) linkYZ(hoodG,x,[prevP[1],prevP[0]],[p[1],p[0]],0.9,0.12,M.printDark); prevP=p;} } // hood cheeks
+  for(let d=130;d<=180;d+=3){const a=d*PI/180; const t=box(hoodG,0.18,0.16,0.14,-2.0,5.32*Math.sin(a),5.32*Math.cos(a),M.printDark); t.rotation.x=-a;} // sector gear teeth
+  { const pa=160*PI/180, pz=F[0]+5.85*Math.cos(pa), py=F[1]+5.85*Math.sin(pa);
+    cyl(T,0.5,0.2,'x',-2.0,py,pz,M.aluDark,20);                     // servo pinion
+    box(T,0.85,1.6,1.6,-2.95,py,pz,M.black); }                      // hood Axon MAX+ outside the left plate
+  for(const d of[127,183]){const a=d*PI/180; const k=box(hoodG,0.3,0.32,0.3,-2.0,5.32*Math.sin(a),5.32*Math.cos(a),M.tpu); k.rotation.x=-a;} // TPU stop blocks on the sector ends
+  { const a=160*PI/180; const br=box(T,0.25,1.5,1.5,-1.85,F[1]+5.75*Math.sin(a),F[0]+5.75*Math.cos(a),M.print); br.rotation.x=-a; } // fixed bracket around the pinion: blocks hit it at 45 and 75 deg
+  // feed gate like reference photo 6: holed plate swings across the bore under the flywheel
+  gateG=grp(T,3.0,0.48,1.55);
+  { const hullPts=[]; for(let i=0;i<36;i++){const a=i/36*2*PI; hullPts.push([0.85*Math.cos(a),0.85*Math.sin(a)]); hullPts.push([-3.0+1.75*Math.cos(a),-1.55+1.75*Math.sin(a)]);}
+    hullPts.sort((p,q)=>p[0]-q[0]||p[1]-q[1]); const cr=(o,a,b)=>(a[0]-o[0])*(b[1]-o[1])-(a[1]-o[1])*(b[0]-o[0]);
+    const lo=[],up=[]; for(const p of hullPts){while(lo.length>1&&cr(lo[lo.length-2],lo[lo.length-1],p)<=0)lo.pop();lo.push(p);} for(const p of hullPts.slice().reverse()){while(up.length>1&&cr(up[up.length-2],up[up.length-1],p)<=0)up.pop();up.push(p);}
+    const hp=lo.slice(0,-1).concat(up.slice(0,-1)); const gs=new THREE.Shape(); hp.forEach((p,i)=>i?gs.lineTo(p[0],-p[1]):gs.moveTo(p[0],-p[1]));
+    for(const [hx,hz,hr] of[[0,0,0.32],[-1.0,-0.5,0.16],[-1.6,-0.8,0.16],[-2.2,-1.1,0.16],[-3.0,-1.55,0.4],[-2.3,-2.4,0.18],[-3.6,-0.7,0.18],[-3.8,-2.0,0.18],[-1.9,-2.0,0.18]]){const h=new THREE.Path();h.absarc(hx,-hz,hr,0,2*PI,true);gs.holes.push(h);}
+    const gg=new THREE.ExtrudeGeometry(gs,{depth:0.09,bevelEnabled:false,curveSegments:16}); const gm2=new THREE.Mesh(gg,M.steel); gm2.rotation.x=-PI/2; gateG.add(gm2);
+  }
+  box(T,0.85,1.6,1.6,3.0,1.4,1.55,M.black);                       // gate servo (goBILDA Speed) standing on the turret plate
+  { const g=grp(T,0,0,0); g.rotation.y=-61*PI/180; const d=box(g,0.55,0.25,0.75,0,0.3,4.45,M.print); box(g,0.6,0.27,0.12,0,0.3,4.86,M.tpu); } // turret stop dog, TPU face
+  const ll=grp(T,0,2.05,5.05); ll.rotation.x=-50*PI/180;
+  box(ll,2.839,1.894,0.661,0,0,0,M.elec);   // Limelight 3A: 72.11 x 48.11 x 16.80 mm cyl(ll,0.38,0.2,'z',0,0.15,0.5,M.lens);
+  for(const x of[-0.9,0.9]) box(ll,0.35,0.35,0.1,x,-0.5,0.47,M.led);
+  box(T,2.2,0.25,1.4,0,0.6,4.5,M.print);
+  box(T,0.25,1.6,1.2,1.2,1.25,4.7,M.print); box(T,0.25,1.6,1.2,-1.2,1.25,4.7,M.print);
+  cyl(R,0.25,0.8,'y',4.07,9.15,-4.75,M.print,20); cyl(R,0.29,0.18,'y',4.07,9.5,-4.75,M.tpu,20);  // fixed turret stop post (+/-170 deg)
+  /* ---- flower ramp: open frame ---- */
+  // full-width thin flower ramp on ONE Axon MAX+. The bumper tube is the drive shaft; both arms clamp to it.
+  box(R,0.8,1.6,1.6,7.9,6.4,6.3,M.black);                            // Axon MAX+ in the right side wall
+  linkYZ(R,8.35,[6.4,6.3],[3.35,8.5],0.45,0.08,M.belt);               // 1:1 GT2 belt, servo -> tube
+  cyl(R,0.45,0.3,'x',8.35,6.4,6.3,M.printDark,20); cyl(R,0.3,0.3,'x',8.35,3.35,8.5,M.printDark,20);
+  for(const s of[-1,1]){ box(R,0.35,0.35,0.35,s*7.65,4.05,8.15,M.tpu); }  // ramp hard stops on the wall noses
+  rampG=grp(R,0,3.35,8.5);
+  const RP=M.pink;
+  for(const s of[-1,1]){
+    cyl(rampG,0.24,0.32,'x',s*7.3,0,0,M.aluDark);                    // tube clamp
+    linkYZ(rampG,s*7.3,[0,0],[-3.05,3.7],0.55,0.2,RP);                 // straight arm, tube clamp -> bar foot
+    box(rampG,0.45,0.35,0.9,s*7.1,-3.1,3.95,RP);                        // foot tab under the bar end
+  }
+  const bz0=3.65, bd=1.57, bh=0.31, bf=0.39, bt=0.024;                  // 40 x 8 mm bar, 10 mm flat strip
+  const bs=new THREE.Shape(); bs.moveTo(bz0,-3.35); bs.lineTo(bz0+bd,-3.35); bs.lineTo(bz0+bd,-3.35+bt); bs.lineTo(bz0+bf,-3.35+bh); bs.lineTo(bz0,-3.35+bh); bs.lineTo(bz0,-3.35);
+  const bg=new THREE.ExtrudeGeometry(bs,{depth:14.6,bevelEnabled:false});
+  const bm=new THREE.Mesh(bg,RP); bm.rotation.y=-PI/2; bm.position.x=7.3; rampG.add(bm);
+  box(rampG,1.9,0.08,0.39,0,-3.0,bz0+0.2,M.aluDark);                  // centre splice plate (two printed halves)
+})();
+
+function envBox(w,h,d,cz){const g=new THREE.Group();const geo=new THREE.BoxGeometry(w,h,d);
+  g.add(new THREE.Mesh(geo,new THREE.MeshBasicMaterial({color:0xb97c06,transparent:true,opacity:.05,depthWrite:false})));
+  g.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo),new THREE.LineBasicMaterial({color:0xb97c06,transparent:true,opacity:.7})));
+  g.position.set(0,h/2,cz); return g;}
+const env18=envBox(18,18,18,0), env24=envBox(18,29,24,3); scene.add(env18,env24); env24.visible=false;
+scene.add(new THREE.HemisphereLight(0xffffff,0x606870,0.85));
+const sun=new THREE.DirectionalLight(0xffffff,0.85); sun.position.set(30,50,40); scene.add(sun);
+const fill=new THREE.DirectionalLight(0xffffff,0.35); fill.position.set(-40,20,-30); scene.add(fill);
+const floor=new THREE.Mesh(new THREE.CircleGeometry(22,48),new THREE.MeshBasicMaterial({color:0x000000,transparent:true,opacity:.07,depthWrite:false}));
+floor.rotation.x=-PI/2; floor.position.y=-0.01; scene.add(floor);
+
+let deployed=false;
+function setRamp(dep){ rampG.rotation.x = dep ? 0 : -153*PI/180; }   // stowed: held against the TPU stow stops
+function robotBox(){ root.updateMatrixWorld(true); return new THREE.Box3().setFromObject(root); }
+function fmt(n){return (Math.round(n*10)/10).toFixed(1);}
+function dims(b){const s=b.getSize(new V3()); return {w:s.x,h:s.y,l:s.z};}
+(function specs(){
+  setRamp(false); let d=dims(robotBox()); document.getElementById('sp-start').textContent=`${fmt(d.w)} × ${fmt(d.l)} × ${fmt(d.h)} in`;
+  setRamp(true); d=dims(robotBox()); document.getElementById('sp-exp').textContent=`${fmt(d.w)} × ${fmt(d.l)} in long`;
+  setRamp(false);
+})();
+
+const cv=document.getElementById('cv'), stage=document.getElementById('stage');
+const ren=new THREE.WebGLRenderer({canvas:cv,antialias:true,alpha:true}); ren.setPixelRatio(Math.min(devicePixelRatio,2));
+const cam=new THREE.PerspectiveCamera(32,16/9,0.5,500); cam.position.set(36,27,40);
+const ctl=new THREE.OrbitControls(cam,cv); ctl.target.set(0,7,1); ctl.enableDamping=true; ctl.minDistance=18; ctl.maxDistance=110; ctl.update();
+function resize(){const w=stage.clientWidth,h=stage.clientHeight;ren.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();}
+new ResizeObserver(resize).observe(stage); resize();
+(function loop(){ctl.update();ren.render(scene,cam);requestAnimationFrame(loop);})();
+
+const $=id=>document.getElementById(id);
+function press(a,b){a.setAttribute('aria-pressed','true');b.setAttribute('aria-pressed','false');}
+function updEnv(){const on=$('env').checked; env18.visible=on&&!deployed; env24.visible=on&&deployed;}
+$('b-stow').onclick=()=>{deployed=false;setRamp(false);press($('b-stow'),$('b-dep'));updEnv();};
+$('b-dep').onclick=()=>{deployed=true;setRamp(true);press($('b-dep'),$('b-stow'));updEnv();};
+function setAlliance(a){signMeshes.forEach(m=>m.material=signMats[a]);}
+$('b-blue').onclick=()=>{setAlliance('blue');press($('b-blue'),$('b-red'));renderViews();};
+$('b-red').onclick=()=>{setAlliance('red');press($('b-red'),$('b-blue'));renderViews();};
+$('turret').oninput=e=>{const v=+e.target.value;turretG.rotation.y=v*PI/180;$('turret-v').textContent=v+'°';};
+$('env').onchange=updEnv;
+$('skin').onchange=e=>{skin.visible=e.target.checked;};
+$('hood').oninput=e=>{const v=+e.target.value;hoodG.rotation.x=-(v-55)*PI/180;$('hood-v').textContent=v+'°';};
+$('gate').onchange=e=>{gateG.rotation.y=e.target.checked?-100*PI/180:0;};
+
+const VIEWS=[
+  {name:'Front',dir:[0,0,1],up:[0,1,0],dep:false,dim:d=>`${fmt(d.w)} W × ${fmt(d.h)} H`},
+  {name:'Rear',dir:[0,0,-1],up:[0,1,0],dep:false,dim:d=>`${fmt(d.w)} W × ${fmt(d.h)} H`},
+  {name:'Left',dir:[-1,0,0],up:[0,1,0],dep:false,dim:d=>`${fmt(d.l)} L × ${fmt(d.h)} H`},
+  {name:'Right',dir:[1,0,0],up:[0,1,0],dep:false,dim:d=>`${fmt(d.l)} L × ${fmt(d.h)} H`},
+  {name:'Top',dir:[0,1,0],up:[0,0,-1],dep:false,dim:d=>`${fmt(d.w)} W × ${fmt(d.l)} L`},
+  {name:'Bottom',dir:[0,-1,0],up:[0,0,1],dep:false,dim:d=>`${fmt(d.w)} W × ${fmt(d.l)} L`},
+  {name:'Isometric, stowed',dir:[1,0.8,1.1],up:[0,1,0],dep:false,dim:d=>`${fmt(d.w)} × ${fmt(d.l)} × ${fmt(d.h)}`},
+  {name:'Right, flower ramp down',dir:[1,0,0],up:[0,1,0],dep:true,dim:d=>`${fmt(d.l)} L × ${fmt(d.h)} H`},
+  {name:'Isometric, ramp down',dir:[1.1,0.7,-0.6],up:[0,1,0],dep:true,dim:d=>`${fmt(d.w)} × ${fmt(d.l)} × ${fmt(d.h)}`},
+  {name:'Cutaway: no skirts',dir:[1,0.55,0.35],up:[0,1,0],dep:false,noskin:true,dim:d=>`ball path + drive`},
+];
+const SW=720,SH=560;
+const snapR=new THREE.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true}); snapR.setSize(SW,SH); snapR.setPixelRatio(1);
+const grid=$('viewgrid'); const imgs=VIEWS.map(v=>{const f=document.createElement('figure');const i=new Image();i.alt=v.name+' view of the robot';const c=document.createElement('figcaption');f.append(i,c);grid.append(f);return {i,c};});
+function renderViews(){
+  const keep={t:turretG.rotation.y,e18:env18.visible,e24:env24.visible,sk:skin.visible}; turretG.rotation.y=0; floor.visible=false;
+  VIEWS.forEach((v,k)=>{
+    setRamp(v.dep); env18.visible=!v.dep; env24.visible=v.dep; skin.visible=!v.noskin;
+    const rb=robotBox(); const d=dims(rb);
+    const eb=new THREE.Box3().setFromObject(v.dep?env24:env18); const bx=v.noskin?rb.clone():rb.clone().union(eb);
+    const c=bx.getCenter(new V3()); const dir=new V3(...v.dir).normalize();
+    const oc=new THREE.OrthographicCamera(-1,1,1,-1,0.1,600); oc.up.set(...v.up); oc.position.copy(c).addScaledVector(dir,150); oc.lookAt(c); oc.updateMatrixWorld();
+    const inv=oc.matrixWorldInverse; let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;
+    for(const px of[bx.min.x,bx.max.x])for(const py of[bx.min.y,bx.max.y])for(const pz of[bx.min.z,bx.max.z]){const p=new V3(px,py,pz).applyMatrix4(inv);x0=Math.min(x0,p.x);x1=Math.max(x1,p.x);y0=Math.min(y0,p.y);y1=Math.max(y1,p.y);}
+    let hw=(x1-x0)/2*1.06, hh=(y1-y0)/2*1.06; const asp=SW/SH; if(hw/hh<asp)hw=hh*asp;else hh=hw/asp;
+    const cx=(x0+x1)/2, cy=(y0+y1)/2; oc.left=cx-hw;oc.right=cx+hw;oc.top=cy+hh;oc.bottom=cy-hh;oc.updateProjectionMatrix();
+    if(v.noskin){env18.visible=false;}
+    snapR.render(scene,oc); imgs[k].i.src=snapR.domElement.toDataURL('image/png');
+    imgs[k].c.innerHTML=`<b>${v.name}</b><span>${v.dim(d)}${v.noskin?'':' in'}</span>`;
+  });
+  setRamp(deployed); turretG.rotation.y=keep.t; env18.visible=keep.e18; env24.visible=keep.e24; skin.visible=keep.sk; floor.visible=true;
+}
+renderViews();
+</script>

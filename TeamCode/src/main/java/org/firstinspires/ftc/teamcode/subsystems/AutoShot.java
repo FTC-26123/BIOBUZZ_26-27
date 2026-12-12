@@ -42,6 +42,32 @@ public class AutoShot {
     /** true = never set the flywheel speed (the Two Driver Shot Builder sets it itself while searching). */
     private boolean speedLocked = false;
 
+    /** Distance to the Hive from odometry (turret TeleOp), used for speed while the tags are out of view. */
+    private double fallbackDistanceIn = Double.NaN;
+    /** Last aim-point height the camera measured (the Hive does not move up or down). */
+    private double lastAimHeightIn = Double.NaN;
+    /** Distance to the "virtual Hive" while shooting on the move (from the turret), or NaN. */
+    private double movingDistanceIn = Double.NaN;
+
+    /**
+     * Shoot while moving: the distance to the virtual Hive (Turret.getMovingShotDistanceIn()), or NaN when standing
+     * still. While set it replaces the camera / odometry distance for the flywheel speed.
+     */
+    public void setMovingShotDistance(double inches) {
+        movingDistanceIn = (Double.isFinite(inches) && inches > 0) ? inches : Double.NaN;
+    }
+
+    /** true = the speed was last set from the odometry distance (tags out of view). */
+    private boolean usingFallback = false;
+
+    /**
+     * Odometry distance (inches) to the Hive, or NaN. When the tags are out of view the flywheel keeps following
+     * this distance, so the wheel is already at the right speed when the turret swings back on target.
+     */
+    public void setFallbackDistance(double inches) {
+        fallbackDistanceIn = (Double.isFinite(inches) && inches > 0) ? inches : Double.NaN;
+    }
+
     /** Stops (true) or allows (false) the distance-based speed. Aiming and the aim gate keep working. */
     public void setSpeedLocked(boolean locked) { speedLocked = locked; }
 
@@ -131,16 +157,31 @@ public class AutoShot {
         limelight.update();
         tracker.update(limelight.getLastResult(), blue, clock.seconds());
 
-        // ---- shot speed from distance
-        if (!speedLocked && ShotConfig.AUTO_SPEED_ENABLED && ShotModel.available(table) && tracker.isVisible()
-                && tracker.hasDistance() && (aimHeld || shooter.isAutoTarget())) {
-            double raw = autoSpeed();
+        // ---- shot speed from distance (camera first, odometry distance while the tags are out of view)
+        if (tracker.isVisible() && !Double.isNaN(tracker.getAimHeightInches())) {
+            lastAimHeightIn = tracker.getAimHeightInches();
+        }
+        usingFallback = false;
+        double raw = Double.NaN;
+        if (!speedLocked && ShotConfig.AUTO_SPEED_ENABLED && ShotModel.available(table)
+                && (aimHeld || shooter.isAutoTarget())) {
+            if (!Double.isNaN(movingDistanceIn) && !Double.isNaN(lastAimHeightIn)) {
+                raw = ShotModel.speedFor(movingDistanceIn, lastAimHeightIn, table);   // shooting on the move
+            }
             if (!Double.isNaN(raw)) {
-                double step = Math.max(1, ShotConfig.AUTO_SPEED_STEP);
-                double speed = Math.round(raw / step) * step;
-                if (!shooter.isAutoTarget() || Math.abs(speed - shooter.getAutoBaseSpeed()) >= step) {
-                    shooter.setAutoTarget(speed);
-                }
+                // already set from the moving-shot distance
+            } else if (tracker.isVisible() && tracker.hasDistance()) {
+                raw = autoSpeed();
+            } else if (!Double.isNaN(fallbackDistanceIn) && !Double.isNaN(lastAimHeightIn)) {
+                raw = ShotModel.speedFor(fallbackDistanceIn, lastAimHeightIn, table);
+                usingFallback = !Double.isNaN(raw);
+            }
+        }
+        if (!Double.isNaN(raw)) {
+            double step = Math.max(1, ShotConfig.AUTO_SPEED_STEP);
+            double speed = Math.round(raw / step) * step;
+            if (!shooter.isAutoTarget() || Math.abs(speed - shooter.getAutoBaseSpeed()) >= step) {
+                shooter.setAutoTarget(speed);
             }
         }
 
@@ -151,8 +192,14 @@ public class AutoShot {
         shooter.setFeedPermit(permit);
     }
 
+    /** Turret TeleOps: the turret's own "on target" (includes the moving-shot lead). null = use the camera error. */
+    private Boolean aimedOverride = null;
+
+    public void setAimedOverride(Boolean aimed) { aimedOverride = aimed; }
+
     /** @return true when the robot is pointed at the basket within the firing tolerance. */
     public boolean isAimed() {
+        if (aimedOverride != null) return cameraReady && aimedOverride;
         return cameraReady && tracker.isVisible()
                 && Math.abs(tracker.getAimErrorDeg()) <= ShotConfig.AIM_FIRE_TOLERANCE_DEG;
     }
@@ -202,6 +249,10 @@ public class AutoShot {
                     isAimed() ? "  AIMED" : aimHeld && !permit ? "  (holding fire)" : ""));
         } else {
             telemetry.addLine(aimHeld ? "Aim: NO TARGET - release AIM to fire manually" : "Aim: no target in view");
+        }
+        if (!tracker.hasDistance() && usingFallback) {
+            telemetry.addLine(String.format(java.util.Locale.US, "Dist %.0f in (odometry)  auto speed %.0f",
+                    fallbackDistanceIn, ShotModel.speedFor(fallbackDistanceIn, lastAimHeightIn, table)));
         }
         if (tracker.hasDistance()) {
             double speed = autoSpeed();

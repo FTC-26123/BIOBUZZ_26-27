@@ -126,12 +126,12 @@ public final class ShotConfig {
     // =====================================================================
     public static boolean USE_SHOT_MODEL = true;
     /** MEASURE: angle the ball leaves the shooter, degrees above level. */
-    public static double LAUNCH_ANGLE_DEG = 55.0;
+    public static double LAUNCH_ANGLE_DEG = 60.0;
     /** MEASURE: height of the ball's exit point above the floor (inches). */
     public static double EXIT_HEIGHT_IN = 12.0;
     /** MEASURE: how far the exit point is in front of the robot centre (inches). */
     public static double EXIT_FORWARD_IN = 0.0;
-    /** TUNE (G2 right stick button in Shot Table Builder): flywheel ticks/sec per inch/sec of ball speed. */
+    /** SET AUTOMATICALLY (step 2 of Turret Shot Table Builder): shooter strength = flywheel ticks/sec needed per inch/sec of ball speed. Never type this in. */
     public static double TICKS_PER_IN_PER_SEC = 7.0;
 
     // =====================================================================

@@ -18,6 +18,8 @@ import org.firstinspires.ftc.robotcore.external.Telemetry;
  * <h3>What the colours mean in TeleOp (highest priority first)</h3>
  * <table>
  *   <tr><td>flashing GOLD</td><td>feed is jammed - eject with Back</td></tr>
+ *   <tr><td>fast RED strobe</td><td>turret TeleOp: the Hive is behind the turret's cable limit (deadzone) -
+ *       turn the robot</td></tr>
  *   <tr><td>fast WHITE strobe</td><td>10 seconds left (MatchTime.LAST_WARNING_LEFT_SEC), for 2 s; also in autonomous</td></tr>
  *   <tr><td>slow WHITE pulse</td><td>30 seconds left (MatchTime.FIRST_WARNING_LEFT_SEC), for 2 s</td></tr>
  *   <tr><td>GREEN</td><td>FIRE NOW: basket in range, pointed at it and the flywheel is at speed</td></tr>
@@ -46,6 +48,8 @@ public class Leds {
     public static BlinkinPattern FIRE_NOW = BlinkinPattern.GREEN;
     public static BlinkinPattern SPINNING_UP = BlinkinPattern.YELLOW;
     public static BlinkinPattern FLYWHEEL_READY = BlinkinPattern.LIME;
+    /** Turret cannot reach the Hive (behind the cable limits). */
+    public static BlinkinPattern TURRET_DEADZONE = BlinkinPattern.STROBE_RED;
     public static BlinkinPattern DONE_OK = BlinkinPattern.RAINBOW_RAINBOW_PALETTE;
 
     private RevBlinkinLedDriver blinkin;
@@ -125,11 +129,19 @@ public class Leds {
      */
     public void showTeleOp(AutoShot autoShot, Shooter shooter, Intake intake,
                            boolean aimHeld, double teleOpSec) {
+        showTeleOp(autoShot, shooter, intake, aimHeld, false, teleOpSec);
+    }
+
+    /** Same, plus {@code turretDeadzone}: true = the turret cannot point at the Hive (fast red strobe). */
+    public void showTeleOp(AutoShot autoShot, Shooter shooter, Intake intake,
+                           boolean aimHeld, boolean turretDeadzone, double teleOpSec) {
         if (blinkin == null) return;
         boolean blue = autoShot.isBlue();
         BlinkinPattern p;
         if (intake.isJammed()) {
             p = FAULT;
+        } else if (turretDeadzone) {
+            p = TURRET_DEADZONE;
         } else if (timeWarning(teleOpSec, MatchTime.TELEOP_SEC, true) != null) {
             p = timeWarning(teleOpSec, MatchTime.TELEOP_SEC, true);
         } else if (autoShot.isActive() && autoShot.canShootFromHere()) {

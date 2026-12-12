@@ -1,7 +1,5 @@
 package org.firstinspires.ftc.teamcode.teleop;
 
-import com.qualcomm.robotcore.eventloop.opmode.Disabled;
-
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.util.ElapsedTime;
@@ -15,38 +13,55 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * FLYWHEEL AUTO TUNE: finds kS, kV and kP BY ITSELF. Robot on blocks or on the floor, no balls needed for steps
- * 1-2. About 45 seconds. Same controller as the match code (power = kS + kV x target + kP x error).
+ * FLYWHEEL AUTO TUNE - tunes the whole flywheel BY ITSELF so every ball leaves at the same speed. Press A, wait
+ * about 1.5 minutes, press A to save. No balls needed for the automatic part.
  *
  * <pre>
- * 1. Press A. The wheel runs at 6 fixed powers; from the speed at each one it fits kS and kV (a straight line,
- *    battery voltage taken out). This is the part that makes every ball leave at the same speed.
- * 2. Then it tries kP values from small to big. For each: hold speed, cut the power for 0.12 s (like a ball
- *    going through), and time how fast the speed comes back, how far it overshoots and how much it wobbles.
- *    It keeps the FASTEST kP that does not overshoot or wobble.
- * 3. Read the result. A = SAVE.  B = start over.
- * 4. (Optional) Load balls, hold RT: every ball's speed at the moment it was fed is listed with the spread.
- *    A spread under ~40 ticks/s means balls will land in the same place.
+ * 1. FEEDFORWARD (kS, kV): runs 6 fixed powers and fits the power each speed needs (battery voltage taken out).
+ * 2. SMOOTH HOLD (kP): bang-bang off, tries kP from small to big. For each it holds speed, cuts power until the
+ *    speed drops {@link #DIP_DROP} (like a ball going through) and times the recovery. Keeps the fastest kP that does not overshoot or wobble.
+ * 3. BANG-BANG BAND: bang-bang on, tries bands from narrow to wide with the same fake ball. Keeps the band that
+ *    gets back to speed fastest without overshoot/wobble (bang-bang off if none beats step 2).
+ * 4. BALL-TO-BALL GATE: holds speed and measures how much the reading jitters and how long the wheel takes to
+ *    truly settle after a ball. Sets the feed window (Resume below/above), the wait between balls and the first
+ *    ball settle time from that, so a ball only goes when the wheel is exactly back at speed.
+ * 5. Result screen: A = SAVE, B = throw away.
+ * 6. (Optional) Load balls, hold RT: every ball's flywheel speed at the moment it was fed is listed with the
+ *    spread. Under ~30 ticks/s = balls land in the same place.
  * </pre>
- * Dpad Up/Down (before starting) = the speed to tune kP at (use your most common shooting speed).
- * Nothing is saved until A on the result screen.
+ * There is no speed to pick: every kP / band is tried at a LOW, MIDDLE and HIGH shooting speed (the slowest,
+ * middle and fastest speed presets) and only kept if it is good at all three; the jitter is measured at all three.
  */
-@Disabled
-@TeleOp(name = "Flywheel Auto Tune (kS kV kP)", group = "Tuning")
+@TeleOp(name = "Flywheel Auto Tune", group = "Tuning")
 public class TeleOp_FlywheelAutoTune extends OpMode {
     private static final double[] POWERS = {0.25, 0.35, 0.45, 0.55, 0.65, 0.75};
     private static final double[] KP_TRIES = {0.0005, 0.001, 0.0015, 0.002, 0.003, 0.004, 0.006, 0.008, 0.011, 0.015, 0.02};
+    private static final double[] BAND_TRIES = {30, 45, 60, 80, 110, 150, 200};
     private static final double SETTLE_SEC = 1.6, AVERAGE_SEC = 0.8;
-    private static final double DIP_SEC = 0.12, BACK_BAND = 20, BACK_HOLD_SEC = 0.15, RESPONSE_LIMIT_SEC = 2.0;
+    /**
+     * Fake ball: power is cut until the speed has dropped this much (like a real ball going through), at most
+     * {@link #DIP_MAX_SEC}. Raise it if your real balls drop the wheel more (watch "Speed now" while shooting).
+     */
+    public static double DIP_DROP = 150;
+    private static final double DIP_MAX_SEC = 1.0, BACK_BAND = 20, BACK_HOLD_SEC = 0.15, RESPONSE_LIMIT_SEC = 2.0;
+    private static final double WATCH_SEC = 0.8;           // watch this long after coming back (wobble + settle)
     private static final double MAX_OVERSHOOT = 30, MAX_WOBBLE = 15;
+    private static final double NOISE_SEC = 2.5;
 
     private final Shooter shooter = new Shooter();
     private final Intake intake = new Intake();
     private final ElapsedTime timer = new ElapsedTime(), backTimer = new ElapsedTime();
 
-    private enum Phase { READY, FEEDFORWARD, KP_SETTLE, KP_DIP, KP_RECOVER, DONE, SAVED }
+    private enum Phase { READY, FEEDFORWARD, TRIAL_SETTLE, TRIAL_DIP, TRIAL_RECOVER, NOISE, DONE, SAVED }
+    private enum Stage { KP, BAND }
     private Phase phase = Phase.READY;
+    private Stage stage = Stage.KP;
     private double testSpeed = 1600;
+    /** Low / middle / high shooting speeds every candidate is tried at. */
+    private double[] tuneSpeeds = {1500, 1700, 1900};
+    private int speedIndex = 0;
+    // worst result of the current candidate over all tune speeds
+    private double candBack, candOver, candWobble, candSettle;
     private String message = "";
 
     // feedforward
@@ -56,13 +71,23 @@ public class TeleOp_FlywheelAutoTune extends OpMode {
     private final List<double[]> ffPoints = new ArrayList<>();   // {speed, normalized power}
     private double fitKS = Double.NaN, fitKV = Double.NaN, fitR2 = Double.NaN;
 
-    // kP
-    private int kpIndex = 0, badInARow = 0;
-    private double bestKP = Double.NaN, bestTime = Double.POSITIVE_INFINITY, overshoot, wobbleSum, wobbleSq;
+    // trials (kP sweep, then band sweep)
+    private int tryIndex = 0, badInARow = 0;
+    private double bestKP = Double.NaN, bestKpTime = Double.POSITIVE_INFINITY, bestKpSettle = 0;
+    private double bestBand = Double.NaN, bestBandTime = Double.POSITIVE_INFINITY, bestBandSettle = 0;
+    private double overshoot, wobbleSum, wobbleSq, backSec, lastExitSec;
     private int wobbleN;
-    private boolean backInBand;
-    private final StringBuilder kpLog = new StringBuilder();
-    private double oldKS, oldKV, oldKP;
+    private boolean backInBand, inBandNow;
+    private final StringBuilder log = new StringBuilder();
+
+    // noise
+    private double noiseSum, noiseSq;
+    private int noiseN;
+    private double noiseSd = Double.NaN;
+
+    // the old values (put back unless saved)
+    private double oldKS, oldKV, oldKP, oldBand, oldBetween, oldBelow, oldAbove, oldFirst;
+    private boolean oldBang;
 
     // real-ball check
     private final List<Double> ballSpeeds = new ArrayList<>();
@@ -73,10 +98,25 @@ public class TeleOp_FlywheelAutoTune extends OpMode {
         RobotSettings.ensureLoaded();
         intake.init(hardwareMap);
         shooter.init(hardwareMap, intake);
-        oldKS = Shooter.kS;
-        oldKV = Shooter.kF;
-        oldKP = Shooter.kP;
-        testSpeed = Shooter.LAUNCHING_POWERS[0];
+        rememberOld();
+        double lo = Double.POSITIVE_INFINITY, hi = 0;
+        for (double v : Shooter.LAUNCHING_POWERS) { if (v > 0) { lo = Math.min(lo, v); hi = Math.max(hi, v); } }
+        if (hi > 0 && hi - lo >= 100) tuneSpeeds = new double[] {lo, (lo + hi) / 2.0, hi};
+        testSpeed = tuneSpeeds[1];
+    }
+
+    private void rememberOld() {
+        oldKS = Shooter.kS; oldKV = Shooter.kF; oldKP = Shooter.kP;
+        oldBang = Shooter.USE_BANG_BANG; oldBand = Shooter.BANG_BAND;
+        oldBetween = Shooter.BETWEEN_BALLS_SEC; oldBelow = Shooter.RESUME_BELOW_TARGET;
+        oldAbove = Shooter.RESUME_ABOVE_TARGET; oldFirst = Shooter.FIRST_BALL_SETTLE_SEC;
+    }
+
+    private void putBackOld() {
+        Shooter.kS = oldKS; Shooter.kF = oldKV; Shooter.kP = oldKP;
+        Shooter.USE_BANG_BANG = oldBang; Shooter.BANG_BAND = oldBand;
+        Shooter.BETWEEN_BALLS_SEC = oldBetween; Shooter.RESUME_BELOW_TARGET = oldBelow;
+        Shooter.RESUME_ABOVE_TARGET = oldAbove; Shooter.FIRST_BALL_SETTLE_SEC = oldFirst;
     }
 
     @Override
@@ -86,29 +126,29 @@ public class TeleOp_FlywheelAutoTune extends OpMode {
     public void loop() {
         switch (phase) {
             case READY:
-                if (gamepad1.dpadUpWasPressed()) testSpeed += 50;
-                if (gamepad1.dpadDownWasPressed()) testSpeed = Math.max(400, testSpeed - 50);
                 if (gamepad1.aWasPressed()) beginFeedforward();
                 ballCheck();
                 break;
             case FEEDFORWARD: feedforwardStep(); break;
-            case KP_SETTLE: case KP_DIP: case KP_RECOVER: kpStep(); break;
+            case TRIAL_SETTLE: case TRIAL_DIP: case TRIAL_RECOVER: trialStep(); break;
+            case NOISE: noiseStep(); break;
             case DONE: case SAVED:
                 if (gamepad1.aWasPressed() && phase == Phase.DONE) save();
-                if (gamepad1.bWasPressed()) restore("Started over: old gains back.");
+                if (gamepad1.bWasPressed()) restore("Started over: old settings back.");
                 ballCheck();
                 break;
         }
-        if (phase != Phase.READY && phase != Phase.DONE && phase != Phase.SAVED && gamepad1.bWasPressed()) {
-            restore("Stopped: old gains back.");
-        }
+        boolean running = phase != Phase.READY && phase != Phase.DONE && phase != Phase.SAVED;
+        if (running && gamepad1.bWasPressed()) restore("Stopped: old settings back.");
         shooter.update();
         show();
     }
 
     // ------------------------------------------------------------------ step 1: kS + kV
     private void beginFeedforward() {
+        rememberOld();
         ffPoints.clear();
+        log.setLength(0);
         powerIndex = 0;
         startPower();
         phase = Phase.FEEDFORWARD;
@@ -142,12 +182,15 @@ public class TeleOp_FlywheelAutoTune extends OpMode {
         }
         Shooter.kS = fitKS;
         Shooter.kF = fitKV;
-        kpIndex = 0;
+        // Step 2: kP with bang-bang OFF.
+        stage = Stage.KP;
+        Shooter.USE_BANG_BANG = false;
+        tryIndex = 0;
+        resetCandidate();
         badInARow = 0;
         bestKP = Double.NaN;
-        bestTime = Double.POSITIVE_INFINITY;
-        kpLog.setLength(0);
-        beginKp();
+        bestKpTime = Double.POSITIVE_INFINITY;
+        beginTrial();
     }
 
     /** Least squares: normalized power = kS + kV x speed. */
@@ -166,32 +209,39 @@ public class TeleOp_FlywheelAutoTune extends OpMode {
         return fitKV > 0;
     }
 
-    // ------------------------------------------------------------------ step 2: kP
-    private void beginKp() {
-        Shooter.kP = KP_TRIES[kpIndex];
+    // ------------------------------------------------------------------ steps 2 + 3: fake-ball trials
+    private void resetCandidate() {
+        speedIndex = 0;
+        candBack = candOver = candWobble = candSettle = 0;
+    }
+
+    private void beginTrial() {
+        testSpeed = tuneSpeeds[speedIndex];
+        if (stage == Stage.KP) Shooter.kP = KP_TRIES[tryIndex];
+        else Shooter.BANG_BAND = BAND_TRIES[tryIndex];
         shooter.setTuneMode(Shooter.TuneMode.NORMAL);
         shooter.setAutoTarget(testSpeed);
         shooter.spinUp();
-        phase = Phase.KP_SETTLE;
+        phase = Phase.TRIAL_SETTLE;
         timer.reset();
     }
 
-    private void kpStep() {
-        double speed = shooter.getLastSpeed(), err = speed - testSpeed;
+    private void trialStep() {
+        double err = shooter.getLastSpeed() - testSpeed;
         switch (phase) {
-            case KP_SETTLE:
-                if (timer.seconds() > 4) { judgeKp(Double.POSITIVE_INFINITY, 999, 999); return; }   // never got there
+            case TRIAL_SETTLE:
+                if (timer.seconds() > 4) { judge(Double.POSITIVE_INFINITY, 999, 999, 0); return; }   // never got there
                 if (Math.abs(err) <= BACK_BAND && timer.seconds() > 1.5) {
-                    shooter.setTuneMode(Shooter.TuneMode.OPEN_LOOP);
+                    shooter.setTuneMode(Shooter.TuneMode.OPEN_LOOP);   // fake ball: power cut
                     shooter.setOpenLoopPower(0);
-                    phase = Phase.KP_DIP;
+                    phase = Phase.TRIAL_DIP;
                     timer.reset();
                 }
                 break;
-            case KP_DIP:
-                if (timer.seconds() >= DIP_SEC) {
+            case TRIAL_DIP:
+                if (err <= -DIP_DROP || timer.seconds() >= DIP_MAX_SEC) {
                     shooter.setTuneMode(Shooter.TuneMode.NORMAL);
-                    phase = Phase.KP_RECOVER;
+                    phase = Phase.TRIAL_RECOVER;
                     timer.reset();
                     backTimer.reset();
                     overshoot = 0;
@@ -200,22 +250,32 @@ public class TeleOp_FlywheelAutoTune extends OpMode {
                     wobbleN = 0;
                 }
                 break;
-            case KP_RECOVER:
+            case TRIAL_RECOVER:
                 overshoot = Math.max(overshoot, err);
                 if (!backInBand) {
                     if (Math.abs(err) <= BACK_BAND) {
-                        if (backTimer.seconds() >= BACK_HOLD_SEC) { backInBand = true; bestCandidateTime = timer.seconds() - BACK_HOLD_SEC; timer.reset(); }
+                        if (backTimer.seconds() >= BACK_HOLD_SEC) {
+                            backInBand = true;
+                            backSec = timer.seconds() - BACK_HOLD_SEC;
+                            timer.reset();
+                            inBandNow = true;
+                            lastExitSec = 0;
+                        }
                     } else backTimer.reset();
-                    if (!backInBand && timer.seconds() > RESPONSE_LIMIT_SEC) judgeKp(Double.POSITIVE_INFINITY, overshoot, 999);
+                    if (!backInBand && timer.seconds() > RESPONSE_LIMIT_SEC) judge(Double.POSITIVE_INFINITY, overshoot, 999, 0);
                 } else {
-                    // 0.6 s after coming back: how much does it wobble around the target?
+                    // After coming back: how much does it wobble, and when did it last leave the band (= settle)?
                     wobbleSum += err;
                     wobbleSq += err * err;
                     wobbleN++;
-                    if (timer.seconds() >= 0.6) {
+                    boolean in = Math.abs(err) <= BACK_BAND;
+                    if (inBandNow && !in) lastExitSec = timer.seconds();
+                    if (!inBandNow && in) lastExitSec = timer.seconds();
+                    inBandNow = in;
+                    if (timer.seconds() >= WATCH_SEC) {
                         double mean = wobbleSum / wobbleN;
                         double sd = Math.sqrt(Math.max(0, wobbleSq / wobbleN - mean * mean));
-                        judgeKp(bestCandidateTime, overshoot, sd);
+                        judge(backSec, overshoot, sd, lastExitSec);
                     }
                 }
                 break;
@@ -223,51 +283,122 @@ public class TeleOp_FlywheelAutoTune extends OpMode {
         }
     }
 
-    private double bestCandidateTime;
-
-    private void judgeKp(double backSec, double over, double wobble) {
-        boolean good = backSec < RESPONSE_LIMIT_SEC && over <= MAX_OVERSHOOT && wobble <= MAX_WOBBLE;
-        kpLog.append(String.format(Locale.US, "kP %.4f: back %s s, over %.0f, wobble %.0f %s%n", KP_TRIES[kpIndex],
-                Double.isInfinite(backSec) ? "--" : String.format(Locale.US, "%.2f", backSec), over, wobble,
-                good ? "ok" : "X"));
-        if (good && backSec < bestTime) { bestTime = backSec; bestKP = KP_TRIES[kpIndex]; }
-        badInARow = good ? 0 : (Double.isNaN(bestKP) ? 0 : badInARow + 1);
-        kpIndex++;
-        if (kpIndex >= KP_TRIES.length || badInARow >= 2) { finish(); return; }
-        beginKp();
+    /** One fake ball at one speed done: keep the worst numbers, then the next speed or judge the candidate. */
+    private void judge(double back, double over, double wobble, double settle) {
+        candBack = Math.max(candBack, back);
+        candOver = Math.max(candOver, over);
+        candWobble = Math.max(candWobble, wobble);
+        candSettle = Math.max(candSettle, settle);
+        if (++speedIndex < tuneSpeeds.length && !Double.isInfinite(back)) { beginTrial(); return; }
+        back = Double.isInfinite(back) ? back : candBack;
+        over = candOver;
+        wobble = candWobble;
+        settle = candSettle;
+        resetCandidate();
+        boolean good = back < RESPONSE_LIMIT_SEC && over <= MAX_OVERSHOOT && wobble <= MAX_WOBBLE;
+        double value = stage == Stage.KP ? KP_TRIES[tryIndex] : BAND_TRIES[tryIndex];
+        log.append(String.format(Locale.US, "%s %s: back %s s, over %.0f, wobble %.0f %s%n",
+                stage == Stage.KP ? "kP" : "band", stage == Stage.KP ? String.format(Locale.US, "%.4f", value)
+                        : String.format(Locale.US, "%.0f", value),
+                Double.isInfinite(back) ? "--" : String.format(Locale.US, "%.2f", back), over, wobble, good ? "ok" : "X"));
+        if (stage == Stage.KP) {
+            if (good && back < bestKpTime) { bestKpTime = back; bestKP = value; bestKpSettle = settle; }
+            badInARow = good ? 0 : (Double.isNaN(bestKP) ? 0 : badInARow + 1);
+            tryIndex++;
+            if (tryIndex >= KP_TRIES.length || badInARow >= 2) { endKp(); return; }
+        } else {
+            if (good && back < bestBandTime) { bestBandTime = back; bestBand = value; bestBandSettle = settle; }
+            tryIndex++;
+            if (tryIndex >= BAND_TRIES.length) { endBand(); return; }
+        }
+        beginTrial();
     }
 
-    private void finish() {
-        shooter.setTuneMode(Shooter.TuneMode.NORMAL);
+    private void endKp() {
         if (Double.isNaN(bestKP)) {
             restore("No kP passed (always overshot or wobbled). Check the flywheel for rubbing / loose belt.");
             return;
         }
         Shooter.kP = bestKP;
+        // Step 3: bang-bang band with the chosen kP.
+        stage = Stage.BAND;
+        Shooter.USE_BANG_BANG = true;
+        tryIndex = 0;
+        resetCandidate();
+        bestBand = Double.NaN;
+        bestBandTime = Double.POSITIVE_INFINITY;
+        beginTrial();
+    }
+
+    private void endBand() {
+        double settle;
+        // Bang-bang only if it actually recovers faster than the smooth controller alone.
+        if (!Double.isNaN(bestBand) && bestBandTime < bestKpTime - 0.02) {
+            Shooter.USE_BANG_BANG = true;
+            Shooter.BANG_BAND = bestBand;
+            settle = bestBandSettle;
+        } else {
+            Shooter.USE_BANG_BANG = false;
+            Shooter.BANG_BAND = oldBand;
+            settle = bestKpSettle;
+        }
+        // Wait between balls: the time the wheel still moves around after it is first back, plus a margin.
+        Shooter.BETWEEN_BALLS_SEC = round2(clamp(settle + 0.05, 0.08, 0.40));
+        Shooter.FIRST_BALL_SETTLE_SEC = round2(Math.max(0.20, Shooter.BETWEEN_BALLS_SEC));
+        // Step 4: measure the jitter of the speed reading while holding, at every tune speed.
+        speedIndex = 0;
+        noiseSd = 0;
+        beginNoise();
+    }
+
+    private void beginNoise() {
+        testSpeed = tuneSpeeds[speedIndex];
+        shooter.setTuneMode(Shooter.TuneMode.NORMAL);
+        shooter.setAutoTarget(testSpeed);
         shooter.spinUp();
+        noiseSum = noiseSq = 0;
+        noiseN = 0;
+        phase = Phase.NOISE;
+        timer.reset();
+    }
+
+    // ------------------------------------------------------------------ step 4: jitter -> feed window
+    private void noiseStep() {
+        if (timer.seconds() < 1.5) return;   // settle first
+        double err = shooter.getLastSpeed() - testSpeed;
+        noiseSum += err;
+        noiseSq += err * err;
+        noiseN++;
+        if (timer.seconds() < 1.5 + NOISE_SEC) return;
+        double mean = noiseSum / Math.max(1, noiseN);
+        noiseSd = Math.max(noiseSd, Math.sqrt(Math.max(0, noiseSq / Math.max(1, noiseN) - mean * mean)));
+        if (++speedIndex < tuneSpeeds.length) { beginNoise(); return; }
+        speedIndex = 0;
+        testSpeed = tuneSpeeds[1];
+        // Feed window: as tight as the sensor allows (it reads in ~20 tick/s steps), so a ball only goes when the
+        // wheel is really at speed. 2.5 x jitter keeps a steady wheel inside it; never tighter than 20.
+        double window = Math.ceil(clamp(2.5 * noiseSd + 5, 20, 60) / 5.0) * 5.0;
+        Shooter.RESUME_BELOW_TARGET = window;
+        Shooter.RESUME_ABOVE_TARGET = window;
         phase = Phase.DONE;
-        message = "DONE. A = SAVE these gains.  B = throw away.  Hold RT with balls to check the spread.";
+        message = "DONE. A = SAVE.  B = throw away.  Then (optional) hold RT with balls to check the spread.";
     }
 
     private void save() {
-        message = RobotSettings.save() ? "SAVED. Every OpMode uses these gains now." : RobotSettings.problem();
-        oldKS = Shooter.kS;
-        oldKV = Shooter.kF;
-        oldKP = Shooter.kP;
+        message = RobotSettings.save() ? "SAVED. Every OpMode uses these settings now." : RobotSettings.problem();
+        rememberOld();
         phase = Phase.SAVED;
     }
 
     private void restore(String why) {
-        Shooter.kS = oldKS;
-        Shooter.kF = oldKV;
-        Shooter.kP = oldKP;
+        putBackOld();
         shooter.setTuneMode(Shooter.TuneMode.NORMAL);
         shooter.stop();
         phase = Phase.READY;
         message = why;
     }
 
-    // ------------------------------------------------------------------ step 4: real balls
+    // ------------------------------------------------------------------ step 6: real balls
     private void ballCheck() {
         if (gamepad1.right_trigger > 0.5) {
             shooter.setAutoTarget(testSpeed);
@@ -284,17 +415,23 @@ public class TeleOp_FlywheelAutoTune extends OpMode {
     // ------------------------------------------------------------------ screen
     private void show() {
         telemetry.addLine("=== FLYWHEEL AUTO TUNE ===   (B = stop)");
-        telemetry.addData("Tune speed (Dpad Up/Down)", "%.0f ticks/s", testSpeed);
+        telemetry.addData("Tune speeds (low / mid / high)", "%.0f / %.0f / %.0f   now %.0f",
+                tuneSpeeds[0], tuneSpeeds[1], tuneSpeeds[2], testSpeed);
         switch (phase) {
             case READY:
-                telemetry.addLine("Clear the flywheel, no balls in it. Press A to start (about 45 s).");
+                telemetry.addLine("Clear the flywheel, no balls in it. Press A to start (about 3-4 min).");
                 break;
             case FEEDFORWARD:
-                telemetry.addLine(String.format(Locale.US, "Step 1/2 kS + kV: power %.2f (%d of %d)",
+                telemetry.addLine(String.format(Locale.US, "Step 1/4 feedforward: power %.2f (%d of %d)",
                         POWERS[powerIndex], powerIndex + 1, POWERS.length));
                 break;
-            case KP_SETTLE: case KP_DIP: case KP_RECOVER:
-                telemetry.addLine(String.format(Locale.US, "Step 2/2 kP: trying %.4f (%s)", KP_TRIES[kpIndex], phase));
+            case TRIAL_SETTLE: case TRIAL_DIP: case TRIAL_RECOVER:
+                telemetry.addLine(stage == Stage.KP
+                        ? String.format(Locale.US, "Step 2/4 smooth hold: kP %.4f (%d of %d)", KP_TRIES[tryIndex], tryIndex + 1, KP_TRIES.length)
+                        : String.format(Locale.US, "Step 3/4 bang-bang: band %.0f (%d of %d)", BAND_TRIES[tryIndex], tryIndex + 1, BAND_TRIES.length));
+                break;
+            case NOISE:
+                telemetry.addLine("Step 4/4 measuring speed jitter for the feed window...");
                 break;
             default: break;
         }
@@ -304,28 +441,37 @@ public class TeleOp_FlywheelAutoTune extends OpMode {
                     fitR2 < 0.98 ? "- POOR: something rubs or slips" : "- good");
         }
         if (phase == Phase.DONE || phase == Phase.SAVED) {
-            telemetry.addData("kP", "%.4f   (was %.4f)   back to speed in %.2f s", Shooter.kP, oldKP, bestTime);
+            telemetry.addData("kP", "%.4f   (was %.4f)", Shooter.kP, oldKP);
+            telemetry.addData("Bang-bang", Shooter.USE_BANG_BANG
+                    ? String.format(Locale.US, "ON, band %.0f  (back to speed %.2f s vs %.2f s without)", Shooter.BANG_BAND, bestBandTime, bestKpTime)
+                    : String.format(Locale.US, "OFF (did not beat smooth control: %.2f s)", bestKpTime));
+            telemetry.addData("Feed window", "+/- %.0f ticks/s  (speed jitter %.1f)", Shooter.RESUME_BELOW_TARGET, noiseSd);
+            telemetry.addData("Wait between balls", "%.2f s   first ball settle %.2f s",
+                    Shooter.BETWEEN_BALLS_SEC, Shooter.FIRST_BALL_SETTLE_SEC);
         }
-        if (kpLog.length() > 0) telemetry.addLine(kpLog.toString().trim());
+        if (log.length() > 0) telemetry.addLine(log.toString().trim());
         telemetry.addData("Speed now", "%.0f  (target %.0f)  battery %.1f V", shooter.getLastSpeed(),
                 shooter.getTargetLaunchPower(), shooter.getBatteryVoltage());
         if (!ballSpeeds.isEmpty()) {
             double lo = Double.POSITIVE_INFINITY, hi = Double.NEGATIVE_INFINITY;
             StringBuilder b = new StringBuilder();
             for (double s : ballSpeeds) { lo = Math.min(lo, s); hi = Math.max(hi, s); b.append(String.format(Locale.US, "%.0f ", s)); }
-            telemetry.addLine("Ball speeds at feed (X clears): " + b);
+            telemetry.addLine("Ball speeds at feed (G1 RT fire, LT intake, X clears): " + b);
             telemetry.addLine(String.format(Locale.US, "Spread %.0f ticks/s %s", hi - lo,
-                    hi - lo <= 40 ? "- consistent" : "- too wide: raise 'Wait between balls s' or re-tune"));
+                    hi - lo <= 30 ? "- consistent" : "- too wide: raise 'Wait between balls s' in Robot Settings"));
         }
         if (!message.isEmpty()) telemetry.addLine(message);
         telemetry.update();
     }
+
+    private static double clamp(double v, double lo, double hi) { return Math.max(lo, Math.min(hi, v)); }
+    private static double round2(double v) { return Math.round(v * 100) / 100.0; }
 
     @Override
     public void stop() {
         shooter.setTuneMode(Shooter.TuneMode.NORMAL);
         shooter.stop();
         intake.stop();
-        if (phase != Phase.SAVED) { Shooter.kS = oldKS; Shooter.kF = oldKV; Shooter.kP = oldKP; }
+        if (phase != Phase.SAVED) putBackOld();
     }
 }

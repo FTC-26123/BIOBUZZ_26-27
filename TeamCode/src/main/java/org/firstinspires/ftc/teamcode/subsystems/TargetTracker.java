@@ -48,6 +48,10 @@ public final class TargetTracker {
     private double cameraTxDeg = Double.NaN, cameraTyDeg = Double.NaN;
     private double lastSeenSec = Double.NEGATIVE_INFINITY;
     private int tagCount = 0, basketFirstTag = -1;
+    /** -1 = AUTO (prefer the UP cell). 0 or 1 = only ever track that cell of our alliance (G2 hive-side button). */
+    private int lockedCell = -1;
+    /** Cell index (0/1) tracked in the current frame, -1 when nothing is visible. */
+    private int trackedCell = -1;
     private double tagHeightInches = Double.NaN;
     private int[] tagIds = new int[0];
     private double[] tagForwardMeters = new double[0], tagRightMeters = new double[0];
@@ -68,6 +72,7 @@ public final class TargetTracker {
      */
     public void update(LLResult frame, boolean blue, double nowSec) {
         visible = false;
+        trackedCell = -1;
         tagCount = 0;
         tagIds = new int[0];
         tagForwardMeters = new double[0];
@@ -104,6 +109,7 @@ public final class TargetTracker {
         boolean bestUp = false;
         double bestTx = 0;
         for (int c = 0; c < cells; c++) {
+            if (lockedCell >= 0 && c != lockedCell) continue;   // driver picked one side of the HIVE
             List<Tag> tags = byCell.get(c);
             if (tags.isEmpty()) continue;
             double height = 0, tx = 0;
@@ -121,6 +127,7 @@ public final class TargetTracker {
         if (best >= 0) {
             List<Tag> tags = byCell.get(best);
             visible = true;
+            trackedCell = best;
             cellUp = bestUp;
             tagCount = tags.size();
             if (basketFirstTag != first + best * per) historyCount = historyNext = 0;   // switched CELL
@@ -241,6 +248,19 @@ public final class TargetTracker {
         Arrays.sort(sorted);
         return sorted[historyCount / 2];
     }
+
+    /**
+     * Restricts tracking to one CELL of our alliance: -1 = AUTO (prefer whichever cell is UP), 0 = first cell
+     * (blue 38-41 / red 30-33), 1 = second cell (blue 42-45 / red 34-37).
+     */
+    public void setLockedCell(int cell) {
+        lockedCell = (cell == 0 || cell == 1) ? cell : -1;
+    }
+
+    public int getLockedCell() { return lockedCell; }
+
+    /** Cell index (0/1) tracked in the current frame, or -1 when nothing is visible. */
+    public int getTrackedCell() { return trackedCell; }
 
     /** @return true if one of our CELLs' tags is in the current frame. */
     public boolean isVisible() { return visible; }

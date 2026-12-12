@@ -35,11 +35,18 @@ public abstract class TeleOp_TurretOneController extends TeleOp_TurretCommon {
     private boolean intakeOutPressed()     { return gamepad1.back; }
     private boolean intakeStopPressed()    { return gamepad1.left_bumper; }
 
-    private boolean nextPresetPressed()    { return gamepad1.dpadUpWasPressed(); }
-    private boolean prevPresetPressed()    { return gamepad1.dpadDownWasPressed(); }
-    private boolean trimUpPressed()        { return gamepad1.bWasPressed(); }
-    private boolean trimDownPressed()      { return gamepad1.aWasPressed(); }
-    private boolean clearTrimPressed()     { return gamepad1.xWasPressed(); }
+    // Flywheel speed is fully automatic (distance -> speed), so there are no preset or trim buttons.
+    private boolean nextPresetPressed()    { return false; }
+    private boolean prevPresetPressed()    { return false; }
+    private boolean trimUpPressed()        { return false; }
+    private boolean trimDownPressed()      { return false; }
+    private boolean clearTrimPressed()     { return false; }
+
+    // --- Turret Hive side (Gamepad 1) ---
+    /** Dpad Left = switch which side of the Hive the turret locks on to (press when the Hive flips). */
+    @Override protected boolean hiveSideSwitchPressed() { return gamepad1.dpadLeftWasPressed(); }
+    /** Left stick click = back to AUTO (lock on whichever of our cells is UP). */
+    @Override protected boolean hiveSideAutoPressed()   { return gamepad1.leftStickButtonWasPressed(); }
 
     // =========================================================================
     // Control loop logic
@@ -61,6 +68,7 @@ public abstract class TeleOp_TurretOneController extends TeleOp_TurretCommon {
         telemetry.addData("Drive Speed (Dpad Right)", "%.0f%%", driveTrain.getSpeedMultiplier() * 100);
         telemetry.addData("Shooter (RT fire / Y spin / RB off)", shooter.getShooterStatus());
         telemetry.addData("Intake (LT in / Back out / LB off)", intake.getIntakeStatus());
-        telemetry.addData("Preset (Dpad U/D, B/A trim, X clear)", shooter.getPresetText());
+        telemetry.addData("Flywheel target (auto from distance)", "%.0f ticks/s", shooter.getTargetLaunchPower());
+        telemetry.addData("Hive side (Dpad Left switch / LS click auto)", hiveSideText());
     }
 }

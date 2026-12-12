@@ -130,6 +130,17 @@ public class Shooter {
     /** kV: feedforward power per tick/sec of target (called kF in older code). */
     public static double kF = 0.00027;
 
+    /**
+     * BANG-BANG + FEEDFORWARD (hybrid). Far from target the wheel gets FULL power (below by more than
+     * {@link #BANG_BAND}) or NO power (above by more than it), so it gets back to speed after a ball as fast as the
+     * motor physically can. Inside the band the smooth kS + kV + kP controller holds the speed steadily (a pure
+     * bang-bang would ripple at the target, so every ball would leave at a slightly different speed).
+     * Set by the Flywheel Auto Tune; false = the plain kS + kV + kP controller everywhere.
+     */
+    public static boolean USE_BANG_BANG = true;
+    /** Bang-bang band (ticks/sec): outside target +/- this the power is 100% or 0%. Set by the Flywheel Auto Tune. */
+    public static double BANG_BAND = 80;
+
     /** Tuning only: NORMAL = full controller, KS_ONLY = power is just kS, FEEDFORWARD_ONLY = kS + kV, no kP. */
     public enum TuneMode { NORMAL, KS_ONLY, FEEDFORWARD_ONLY, OPEN_LOOP }
     private TuneMode tuneMode = TuneMode.NORMAL;
@@ -652,6 +663,10 @@ public class Shooter {
         }
 
         double calculatedPower = ff + (kP * error) + (kI * integralSum) + (kD * derivative);
+        if (USE_BANG_BANG && BANG_BAND > 0) {
+            if (error > BANG_BAND) calculatedPower = 1.0;        // well below target: full power, fastest recovery
+            else if (error < -BANG_BAND) calculatedPower = 0.0;  // well above target: coast down
+        }
         lastPower = Math.max(0.0, Math.min(1.0, calculatedPower));
 
         if (shooter != null) {
