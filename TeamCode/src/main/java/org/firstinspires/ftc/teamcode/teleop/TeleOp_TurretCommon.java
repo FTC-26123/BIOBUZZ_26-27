@@ -86,6 +86,9 @@ public abstract class TeleOp_TurretCommon extends OpMode {
     /** true once per press: go back to AUTO (lock on whichever of our cells is UP). */
     protected boolean hiveSideAutoPressed() { return false; }
 
+    /** Extra feed condition for tuning OpModes (the Shot Table Builder pauses until a ball is answered). */
+    protected boolean extraFeedPermit() { return true; }
+
     /** false = no 2-minute auto stop (tuning OpModes). */
     protected boolean useMatchTimer() { return USE_MATCH_TIMER; }
 
@@ -212,7 +215,7 @@ public abstract class TeleOp_TurretCommon extends OpMode {
         turret.update(autoShot.getTracker(), pose, TeleOpRuntime.seconds());
 
         // 4) Optional aim fire gate (only blocks feeding if ONLY_FEED_WHEN_AIMED is true).
-        boolean canFeed = !ONLY_FEED_WHEN_AIMED || turret.isOnTargetForFeed();
+        boolean canFeed = (!ONLY_FEED_WHEN_AIMED || turret.isOnTargetForFeed()) && extraFeedPermit();
         autoShot.setAimedOverride(turret.isOnTargetForFeed() && !turret.isManual());   // green LED uses the turret
         shooter.setFeedPermit(canFeed);
 
