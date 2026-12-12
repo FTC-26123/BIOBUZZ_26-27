@@ -3,7 +3,6 @@ package org.firstinspires.ftc.teamcode.teleop.tests;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.util.ElapsedTime;
-
 import org.firstinspires.ftc.teamcode.subsystems.Intake;
 import org.firstinspires.ftc.teamcode.subsystems.Leds;
 import org.firstinspires.ftc.teamcode.subsystems.Limelight;
@@ -14,28 +13,34 @@ import org.firstinspires.ftc.teamcode.subsystems.ShotCalibration;
 import org.firstinspires.ftc.teamcode.subsystems.ShotConfig;
 import org.firstinspires.ftc.teamcode.subsystems.TargetTracker;
 import org.firstinspires.ftc.teamcode.subsystems.TurretAim;
-
 import java.util.Locale;
 
 /**
- * SHOT TABLE (auto speed). Builds the list "distance -> flywheel speed" that the match TeleOps use to set the
- * shooter speed by themselves from the Limelight distance. GAMEPAD 1. Point the turret forward at INIT.
+ * SHOT TABLE BUILDER: teaches the robot which flywheel speed scores from which distance. The result (shooter
+ * strength + per-distance corrections) is saved on the robot and used by the match TeleOps AND autonomous.
+ * Point the turret forward at INIT.
  *
- * <pre>
- *   Left stick / right stick   drive / turn (slow)          turret tracks our cell by itself
- *   RT (hold)                  fire                         LT intake on, LB intake off
- *   D-pad up/down              speed +/- 25                 D-pad right/left  speed +/- 5
- *   Y                          speed = what the table says now (start from it)
- *   A                          SAVE this distance + speed as a table row
- *   X                          delete the row nearest this distance
- *   hold BACK 2 s              delete the whole table
- * </pre>
- * How: stand at a distance, fire, change the speed until the balls go in every time, press A. Do it at 4-6
- * distances from close to far. Everything saves at once. In the match TeleOp the speed follows the table while
- * driver 1 holds AIM (needs Robot Settings > Camera: Camera enabled and Auto speed ON).
+ * <p><b>STEP 1 - SETUP (INIT), Gamepad 1:</b> D-pad up/down = pick a line, right/left = change it. Launch angle
+ * (60), exit height, exit forward, first test speed (used until anything is learned). X = blue, B = red.
+ *
+ * <p><b>STEP 2 - THE LOOP (after START), either gamepad:</b> hold RT: ONE ball fires, then feeding PAUSES until
+ * you answer: X = in CLEAN, D-pad right = in, hit BOTTOM lip, D-pad left = in, hit TOP lip, D-pad down = missed
+ * SHORT, D-pad up = missed LONG. The next speed is picked for you (it narrows in on the middle of "too low" and
+ * "too high"). After {@link #CLEAN_TO_SAVE} clean in a row it SAVES BY ITSELF (the first save calibrates the
+ * shooter strength). Then drive at least {@link #NEW_SPOT_IN} in closer / farther and repeat.
+ *
+ * <p>Also: sticks drive (slow), LT intake on / LB off, A = save now, Y = delete the saved spot nearest this
+ * distance, hold BACK 2 s = delete everything.
  */
-@TeleOp(name = "Shot Table (auto speed)", group = "Setup")
+@TeleOp(name = "Shot Table Builder", group = "Setup")
 public class TeleOp_ShotTable extends OpMode {
+    public static double LIP_STEP = 15;
+    public static double MISS_STEP = 40;
+    public static int CLEAN_TO_SAVE = 3;
+    public static double MIN_STEP = 2;
+    public static double NEW_SPOT_IN = 6;
+    public static double FIRST_TEST_SPEED = 1700;
+
     private final Shooter shooter = new Shooter();
     private final Intake intake = new Intake();
     private final MecanumDrive drive = new MecanumDrive();
@@ -45,13 +50,52 @@ public class TeleOp_ShotTable extends OpMode {
     private final Leds leds = new Leds();
     private final ElapsedTime clock = new ElapsedTime(), backHold = new ElapsedTime();
     private boolean cameraReady, blue = ShotConfig.DEFAULT_ALLIANCE_BLUE, backDone, backWas;
-    private double speed;
     private String message = "";
+    private int setupLine = 0;
+
+    private double testSpeed = Double.NaN;
+    private boolean awaitingAnswer = false;
+    private int lastShotCount = 0;
+    private double lastBallSpeed = Double.NaN;
+    private double tooLowMax = Double.NaN, tooHighMin = Double.NaN;
+    private double spotDistance = Double.NaN;
+    private int cleanInARow, clean, bottomLip, topLip, shortMiss, longMiss;
+
+    private static final String[] SETUP_NAMES = {
+            "Launch angle (deg above level)",
+            "Exit height (in, floor to ball exit)",
+            "Exit forward (in, from robot centre, - = behind)",
+            "First test speed (ticks/s, until something is learned)",
+            "Aim height in opening (0 bottom .. 1 top)",
+    };
+    private static final double[] SETUP_STEP = {0.5, 0.25, 0.25, 25, 0.05};
+    private static final double[] SETUP_MIN = {5, 0, -20, 300, 0};
+    private static final double[] SETUP_MAX = {85, 40, 20, 2400, 1};
+
+    private static double getSetup(int i) {
+        switch (i) {
+            case 0: return ShotConfig.LAUNCH_ANGLE_DEG;
+            case 1: return ShotConfig.EXIT_HEIGHT_IN;
+            case 2: return ShotConfig.EXIT_FORWARD_IN;
+            case 3: return FIRST_TEST_SPEED;
+            default: return ShotConfig.AIM_HEIGHT_FRACTION;
+        }
+    }
+
+    private static void setSetup(int i, double v) {
+        switch (i) {
+            case 0: ShotConfig.LAUNCH_ANGLE_DEG = v; break;
+            case 1: ShotConfig.EXIT_HEIGHT_IN = v; break;
+            case 2: ShotConfig.EXIT_FORWARD_IN = v; break;
+            case 3: FIRST_TEST_SPEED = v; break;
+            default: ShotConfig.AIM_HEIGHT_FRACTION = v; break;
+        }
+    }
 
     @Override
     public void init() {
         RobotSettings.ensureLoaded();
-        org.firstinspires.ftc.teamcode.subsystems.LimelightMount.teleOpVision = true;   // UP-cell margin on (the turret auto turns it off)
+        org.firstinspires.ftc.teamcode.subsystems.LimelightMount.teleOpVision = true;
         intake.init(hardwareMap);
         shooter.init(hardwareMap, intake);
         drive.init(hardwareMap);
@@ -59,16 +103,33 @@ public class TeleOp_ShotTable extends OpMode {
         cameraReady = limelight.initSafely(hardwareMap, ShotConfig.APRILTAG_PIPELINE);
         turretAim.init(hardwareMap);
         leds.init(hardwareMap);
-        speed = Shooter.LAUNCHING_POWERS[0];
     }
 
     @Override
     public void init_loop() {
         if (gamepad1.xWasPressed()) blue = true;
         if (gamepad1.bWasPressed()) blue = false;
-        telemetry.addLine("X = blue, B = red. Turret pointing forward. Then START.");
-        telemetry.addData("Alliance", blue ? "BLUE" : "RED");
+        int n = SETUP_NAMES.length;
+        if (gamepad1.dpadDownWasPressed()) setupLine = (setupLine + 1) % n;
+        if (gamepad1.dpadUpWasPressed()) setupLine = (setupLine + n - 1) % n;
+        int dir = gamepad1.dpadRightWasPressed() ? 1 : gamepad1.dpadLeftWasPressed() ? -1 : 0;
+        if (dir != 0) {
+            double v = getSetup(setupLine) + dir * SETUP_STEP[setupLine];
+            v = Math.round(v / SETUP_STEP[setupLine]) * SETUP_STEP[setupLine];
+            setSetup(setupLine, Math.max(SETUP_MIN[setupLine], Math.min(SETUP_MAX[setupLine], v)));
+            message = RobotSettings.save() ? "Saved" : RobotSettings.problem();
+        }
+        telemetry.addLine("STEP 1 - SETUP  (D-pad up/down pick, right/left change)");
+        for (int i = 0; i < n; i++) {
+            telemetry.addLine(String.format(Locale.US, "%s %s = %s", i == setupLine ? ">>" : "  ",
+                    SETUP_NAMES[i], RobotSettings.trim(getSetup(i))));
+        }
+        telemetry.addData("Alliance (X blue / B red)", blue ? "BLUE" : "RED");
         telemetry.addData("Turret", turretAim.initText());
+        telemetry.addLine(learnedAnything() ? "Already learned: " + ShotConfig.SHOT_TABLE.length + " spot(s)"
+                : "Nothing learned yet: the first ball uses the first test speed");
+        if (!message.isEmpty()) telemetry.addLine(message);
+        telemetry.addLine("Turret pointing forward, then START.");
         leds.show(cameraReady ? Leds.Signal.READY : Leds.Signal.PROBLEM);
     }
 
@@ -77,11 +138,13 @@ public class TeleOp_ShotTable extends OpMode {
         if (cameraReady) limelight.start();
         turretAim.start();
         clock.reset();
+        message = "";
+        lastShotCount = shooter.getShotCount();
+        resetSpot();
     }
 
     @Override
     public void loop() {
-        // Drive slowly; the turret keeps the camera on our cell.
         drive.driveWithPositionHold(0.5 * gamepad1.left_stick_y, 0.5 * gamepad1.left_stick_x,
                 0.4 * gamepad1.right_stick_x, false);
         if (cameraReady) limelight.update();
@@ -89,51 +152,46 @@ public class TeleOp_ShotTable extends OpMode {
         turretAim.update(drive.readPose(), drive.readVelocity(), cameraReady ? limelight.getLastResult() : null,
                 blue, 0, clock.seconds());
 
-        double distance = tracker.hasDistance() ? tracker.getDistanceInches() : Double.NaN;
-        ShotCalibration table = new ShotCalibration(ShotConfig.SHOT_TABLE);
-        double suggested = Double.isFinite(distance) ? table.speedFor(distance, tracker.getAimHeightInches())
-                : Double.NaN;
+        boolean haveDistance = tracker.isVisible() && tracker.hasDistance();
+        double distance = haveDistance ? tracker.getDistanceInches() : Double.NaN;
 
-        // Speed.
-        if (gamepad1.dpadUpWasPressed()) speed += 25;
-        if (gamepad1.dpadDownWasPressed()) speed -= 25;
-        if (gamepad1.dpadRightWasPressed()) speed += 5;
-        if (gamepad1.dpadLeftWasPressed()) speed -= 5;
-        if (gamepad1.yWasPressed()) {
-            if (Double.isFinite(suggested)) {
-                speed = Math.round(suggested / 5) * 5;
-                message = "Speed set from the table";
-            } else {
-                message = "No table speed here yet (needs our cell in view and 2+ rows, or the shot model)";
-            }
+        if (haveDistance && !Double.isNaN(spotDistance) && Math.abs(distance - spotDistance) > NEW_SPOT_IN
+                && !awaitingAnswer) {
+            resetSpot();
+            message = "New spot - starting from the best guess here";
         }
-        speed = Math.max(300, Math.min(2400, speed));
-        shooter.setAutoTarget(speed);
+        if (Double.isNaN(spotDistance)) testSpeed = startingSpeed(distance);
+        shooter.setAutoTarget(testSpeed);
 
-        // Shooting and intake.
-        if (gamepad1.right_trigger > 0.5) shooter.start();
+        if (gamepad1.right_trigger > 0.5 || gamepad2.right_trigger > 0.5) shooter.start();
         else shooter.holdFire();
-        if (gamepad1.left_trigger > 0.5) intake.start();
-        else if (gamepad1.left_bumper) intake.stop();
-        if (!turretAim.feedAllowed()) shooter.setFeedPermit(false);
-        else shooter.setFeedPermit(true);
+        if (gamepad1.left_trigger > 0.5 || gamepad2.left_trigger > 0.5) intake.start();
+        else if (gamepad1.left_bumper || gamepad2.left_bumper) intake.stop();
+        shooter.setFeedPermit(turretAim.feedAllowed() && !awaitingAnswer);
 
-        // Table rows.
-        if (gamepad1.aWasPressed()) {
-            if (!Double.isFinite(distance) || !tracker.isCellUp()) {
-                message = "Cannot save: our raised cell must be in view (camera distance needed)";
-            } else {
-                message = RobotSettings.addShotRow(distance, speed)
-                        ? String.format(Locale.US, "SAVED: %.1f in -> %.0f", distance, speed)
-                        : "NOT saved: " + RobotSettings.problem();
+        int shots = shooter.getShotCount();
+        if (shots > lastShotCount) {
+            lastShotCount = shots;
+            if (!awaitingAnswer) {
+                awaitingAnswer = true;
+                lastBallSpeed = testSpeed;
+                if (Double.isNaN(spotDistance) && haveDistance) spotDistance = distance;
             }
         }
-        if (gamepad1.xWasPressed()) {
+
+        if (gamepad1.xWasPressed() | gamepad2.xWasPressed())                 answer("IN CLEAN", 0, distance);
+        if (gamepad1.dpadRightWasPressed() | gamepad2.dpadRightWasPressed()) answer("IN, hit BOTTOM lip", -1, distance);
+        if (gamepad1.dpadLeftWasPressed() | gamepad2.dpadLeftWasPressed())   answer("IN, hit TOP lip", +1, distance);
+        if (gamepad1.dpadDownWasPressed() | gamepad2.dpadDownWasPressed())   answer("MISSED SHORT", -2, distance);
+        if (gamepad1.dpadUpWasPressed() | gamepad2.dpadUpWasPressed())       answer("MISSED LONG", +2, distance);
+
+        if (gamepad1.aWasPressed() | gamepad2.aWasPressed()) save(distance);
+        if (gamepad1.yWasPressed() | gamepad2.yWasPressed()) {
             double[] removed = RobotSettings.removeNearestShotRow(distance);
-            message = removed == null ? "Table is empty"
-                    : String.format(Locale.US, "Deleted row %.1f in -> %.0f", removed[0], removed[1]);
+            message = removed == null ? "No saved spots to delete"
+                    : String.format(Locale.US, "Deleted saved spot %.1f in -> %.0f", removed[0], removed[1]);
         }
-        boolean back = gamepad1.back;
+        boolean back = gamepad1.back || gamepad2.back;
         if (back && !backWas) {
             backHold.reset();
             backDone = false;
@@ -142,32 +200,125 @@ public class TeleOp_ShotTable extends OpMode {
         if (back && !backDone && backHold.seconds() >= 2) {
             RobotSettings.clearShotTable();
             backDone = true;
-            message = "Whole table deleted";
+            resetSpot();
+            message = "Everything deleted: start again at a middle distance";
         }
 
         shooter.update();
-
-        // LEDs: RED no camera, GREEN cell in view and flywheel at speed (good moment to test), YELLOW otherwise.
         boolean atSpeed = Shooter.isUntuned() || shooter.isReady();
-        leds.show(Leds.pick(!cameraReady, Double.isFinite(distance) && tracker.isCellUp() && atSpeed, true));
+        leds.show(Leds.pick(!cameraReady, haveDistance && tracker.isCellUp() && atSpeed && !awaitingAnswer, true));
+        show(distance);
+    }
 
-        telemetry.addLine("RT fire | D-pad speed | Y table speed | A SAVE row | X delete nearest | hold BACK clear");
+    private double startingSpeed(double distance) {
+        if (learnedAnything() && Double.isFinite(distance)) {
+            double s = new ShotCalibration(ShotConfig.SHOT_TABLE).speedFor(distance, tracker.getAimHeightInches());
+            if (Double.isFinite(s) && s > 0) return Math.max(300, Math.min(2400, s));
+        }
+        if (learnedAnything() && !Double.isNaN(testSpeed)) return testSpeed;
+        return FIRST_TEST_SPEED;
+    }
+
+    private static boolean learnedAnything() { return ShotConfig.SHOT_TABLE.length > 0; }
+
+    /** @param result 0 clean, -1 bottom lip, -2 short, +1 top lip, +2 long */
+    private void answer(String what, int result, double distance) {
+        double shotSpeed = Double.isNaN(lastBallSpeed) ? testSpeed : lastBallSpeed;
+        awaitingAnswer = false;
+        lastBallSpeed = Double.NaN;
+        if (Double.isNaN(spotDistance) && !Double.isNaN(distance)) spotDistance = distance;
+
+        if (result == 0) { clean++; cleanInARow++; } else cleanInARow = 0;
+        if (result == -1) bottomLip++;
+        if (result == +1) topLip++;
+        if (result == -2) shortMiss++;
+        if (result == +2) longMiss++;
+
+        if (result == 0) {
+            message = String.format(Locale.US, "%s at %.0f - same speed again (%d of %d clean)",
+                    what, shotSpeed, cleanInARow, CLEAN_TO_SAVE);
+            if (cleanInARow >= CLEAN_TO_SAVE) save(distance);
+            return;
+        }
+        boolean low = result < 0;
+        if (low) {
+            tooLowMax = Double.isNaN(tooLowMax) ? shotSpeed : Math.max(tooLowMax, shotSpeed);
+            if (!Double.isNaN(tooHighMin) && tooHighMin <= tooLowMax) tooHighMin = Double.NaN;
+        } else {
+            tooHighMin = Double.isNaN(tooHighMin) ? shotSpeed : Math.min(tooHighMin, shotSpeed);
+            if (!Double.isNaN(tooLowMax) && tooLowMax >= tooHighMin) tooLowMax = Double.NaN;
+        }
+        double next;
+        if (!Double.isNaN(tooLowMax) && !Double.isNaN(tooHighMin)) {
+            next = (tooLowMax + tooHighMin) / 2.0;
+        } else {
+            double step = Math.abs(result) == 2 ? MISS_STEP : LIP_STEP;
+            next = shotSpeed + (low ? step : -step);
+        }
+        if (Math.abs(next - shotSpeed) < MIN_STEP) next = shotSpeed + (low ? MIN_STEP : -MIN_STEP);
+        testSpeed = Math.max(300, Math.min(2400, next));
+        message = String.format(Locale.US, "%s at %.0f -> next ball %.0f", what, shotSpeed, testSpeed);
+    }
+
+    private void save(double distance) {
+        if (Double.isNaN(distance) || !tracker.isCellUp()) {
+            message = "Cannot save: our raised cell must be in view (keep the tags in view)";
+            return;
+        }
+        double speed = testSpeed;
+        boolean first = !learnedAnything();
+        if (first && !ShotCalibration.scaleTo(speed, distance, tracker.getAimHeightInches())) {
+            message = "Formula has no answer here: check launch angle / exit height (step 1)";
+            return;
+        }
+        boolean ok = RobotSettings.addShotRow(distance, speed);
+        message = !ok ? "NOT saved: " + RobotSettings.problem() : first
+                ? String.format(Locale.US, "CALIBRATED + saved %.1f in -> %.0f. Now drive to another distance.", distance, speed)
+                : String.format(Locale.US, "SAVED %.1f in -> %.0f. Drive to another distance.", distance, speed);
+        resetSpot();
+        spotDistance = distance;
+        testSpeed = speed;
+    }
+
+    private void resetSpot() {
+        awaitingAnswer = false;
+        lastBallSpeed = Double.NaN;
+        tooLowMax = tooHighMin = Double.NaN;
+        spotDistance = Double.NaN;
+        cleanInARow = clean = bottomLip = topLip = shortMiss = longMiss = 0;
+    }
+
+    private void show(double distance) {
+        if (awaitingAnswer) {
+            telemetry.addLine(String.format(Locale.US, ">>> BALL FIRED at %.0f - WHAT DID IT DO? <<<", lastBallSpeed));
+            telemetry.addLine("X in CLEAN | D-pad R hit BOTTOM lip | D-pad L hit TOP lip | D-pad Dn SHORT | D-pad Up LONG");
+        } else {
+            telemetry.addLine(String.format(Locale.US, "Hold RT: next ball at %.0f ticks/s%s", testSpeed,
+                    learnedAnything() ? "" : "  (nothing learned yet: first test speed)"));
+        }
         telemetry.addData("Distance", Double.isFinite(distance)
-                ? String.format(Locale.US, "%.1f in %s", distance, tracker.isCellUp() ? "(cell UP)" : "(cell DOWN)")
+                ? String.format(Locale.US, "%.1f in %s", distance, tracker.isCellUp() ? "(cell UP)" : "(cell DOWN - aim at the UP cell)")
                 : "our cell not in view");
-        telemetry.addData("Speed", "%.0f   (table says %s)", speed,
-                Double.isFinite(suggested) ? String.format(Locale.US, "%.0f", suggested) : "-");
-        telemetry.addData("Flywheel", "%.0f  %s", shooter.getLastSpeed(),
+        telemetry.addLine(String.format(Locale.US, "This spot: clean %d (in a row %d of %d)  bottom lip %d  top lip %d  short %d  long %d",
+                clean, cleanInARow, CLEAN_TO_SAVE, bottomLip, topLip, shortMiss, longMiss));
+        telemetry.addLine(String.format(Locale.US, "Search: too low <= %s | too high >= %s",
+                speedText(tooLowMax), speedText(tooHighMin)));
+        telemetry.addData("Flywheel", "%.0f of %.0f  %s", shooter.getLastSpeed(), shooter.getTargetLaunchPower(),
                 Shooter.isUntuned() ? "NOT TUNED (fires anyway)" : shooter.isReady() ? "READY" : "...");
         String waiting = shooter.feedWaitReason();
-        if (!waiting.isEmpty()) telemetry.addData("Feed waiting for", waiting);
+        if (!waiting.isEmpty() && !awaitingAnswer) telemetry.addData("Feed waiting for", waiting);
         turretAim.addTelemetry(telemetry);
-        telemetry.addLine("Table (" + ShotConfig.SHOT_TABLE.length + " rows): " + RobotSettings.tableText(ShotConfig.SHOT_TABLE));
+        telemetry.addLine("Saved spots (A save now, Y delete nearest, hold BACK clear): "
+                + (ShotConfig.SHOT_TABLE.length == 0 ? "none" : RobotSettings.tableText(ShotConfig.SHOT_TABLE)));
         if (!ShotConfig.AUTO_SHOT_ENABLED || !ShotConfig.AUTO_SPEED_ENABLED) {
             telemetry.addLine("NOTE: the match TeleOp only uses the table with Robot Settings > Camera: "
                     + "Camera enabled ON and Auto speed ON.");
         }
-        if (!message.isEmpty()) telemetry.addLine(message);
+        if (!message.isEmpty()) telemetry.addLine(">> " + message);
+    }
+
+    private static String speedText(double v) {
+        return Double.isNaN(v) ? "?" : String.format(Locale.US, "%.0f", v);
     }
 
     @Override

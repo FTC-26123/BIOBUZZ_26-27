@@ -125,6 +125,12 @@ public class AutoShot {
      *
      * @param aimHeld true while the driver holds the AIM button
      */
+    /** true = the flywheel speed follows the distance all the time (no AIM button needed). */
+    private boolean alwaysAutoSpeed = false;
+
+    /** Turret TeleOps: the speed always comes from the distance (there are no preset/trim buttons any more). */
+    public void setAlwaysAutoSpeed(boolean on) { alwaysAutoSpeed = on; }
+
     public void update(boolean aimHeld) {
         this.aimHeld = aimHeld;
         permit = true;
@@ -138,7 +144,7 @@ public class AutoShot {
 
         // ---- shot speed from distance
         if (!speedLocked && ShotConfig.AUTO_SPEED_ENABLED && table.available() && tracker.isVisible()
-                && tracker.hasDistance() && (aimHeld || shooter.isAutoTarget())) {
+                && tracker.hasDistance() && (aimHeld || alwaysAutoSpeed || shooter.isAutoTarget())) {
             double raw = autoSpeed();
             if (!Double.isNaN(raw)) {
                 double step = Math.max(1, ShotConfig.AUTO_SPEED_STEP);

@@ -14,7 +14,7 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * SHOOTER AUTO TUNE (EASY): the robot finds every shooter number by itself. You press A, wait about 1.5 minutes,
+ * SHOOTER AUTO TUNE: the robot finds every shooter number by itself. You press A, wait about 3-4 minutes,
  * read PASS / FAIL, and press A again to save. Either gamepad works.
  *
  * <p>Same order the tuning guides use (WPILib, CTRE, B. Pratt): feedforward first, then kP, then bang-bang.
@@ -27,6 +27,8 @@ import java.util.Locale;
  *   <li>Bang-bang: cuts power for longer (a big drop) and compares "no bang-bang" with several switch-over points.
  *       Keeps bang-bang only if it recovers faster without overshooting.</li>
  * </ol>
+ * There is NO speed to pick: every kP and bang-bang setting is tried at a LOW, MIDDLE and HIGH shooting speed (the
+ * slowest, middle and fastest speed presets) and judged on its WORST result, so it works at every distance.
  * kI and kD are set to 0 (a flywheel with good feedforward does not need them) and voltage compensation ON.
  *
  * <p>You cannot save a FAIL. Stopping the OpMode, pressing B, or a FAIL always puts the old numbers back.
@@ -39,7 +41,7 @@ import java.util.Locale;
  *   A                 SAVE                   B                 throw changes away (back to the saved numbers)
  * </pre>
  */
-@TeleOp(name = "Shooter Tune (EASY + fine tune)", group = "Setup")
+@TeleOp(name = "Shooter Auto Tune", group = "Setup")
 public class TeleOp_ShooterAutoTune extends OpMode {
     // Feedforward test
     private static final double CHECK_POWER = 0.35, CHECK_SEC = 1.5, MIN_CHECK_SPEED = 150;
@@ -67,6 +69,10 @@ public class TeleOp_ShooterAutoTune extends OpMode {
     private Phase phase = Phase.READY;
     private Stage stage = Stage.KP;
     private double testSpeed;
+    /** Low / middle / high shooting speeds every kP / bang-bang candidate is tried at (worst result counts). */
+    private double[] tuneSpeeds = {1500, 1700, 1900};
+    private int speedIndex = 0;
+    private double candBack, candOver, candWobble;
     private String message = "";
     private final List<String> problems = new ArrayList<>();
 
@@ -111,7 +117,10 @@ public class TeleOp_ShooterAutoTune extends OpMode {
         shooter.init(hardwareMap, intake);
         leds.init(hardwareMap);
         rememberOld();
-        testSpeed = Shooter.LAUNCHING_POWERS[0];
+        double lo = Double.POSITIVE_INFINITY, hi = 0;
+        for (double v : Shooter.LAUNCHING_POWERS) { if (v > 0) { lo = Math.min(lo, v); hi = Math.max(hi, v); } }
+        if (hi > 0 && hi - lo >= 100) tuneSpeeds = new double[] {lo, (lo + hi) / 2.0, hi};
+        testSpeed = tuneSpeeds[1];
     }
 
     @Override
@@ -132,8 +141,6 @@ public class TeleOp_ShooterAutoTune extends OpMode {
         pressBack = gamepad1.backWasPressed() | gamepad2.backWasPressed();
         switch (phase) {
             case READY:
-                if (pressUp) testSpeed = Math.min(2200, testSpeed + 50);
-                if (pressDown) testSpeed = Math.max(600, testSpeed - 50);
                 if (a) beginCheck();
                 else if (pressY) beginFine();
                 break;
@@ -267,12 +274,19 @@ public class TeleOp_ShooterAutoTune extends OpMode {
         bestValue = Double.NaN;
         bestTime = Double.POSITIVE_INFINITY;
         baselineTime = Double.NaN;
+        resetCandidate();
         beginTrial();
+    }
+
+    private void resetCandidate() {
+        speedIndex = 0;
+        candBack = candOver = candWobble = 0;
     }
 
     private double[] tries() { return stage == Stage.KP ? KP_TRIES : BANG_OFF_TRIES; }
 
     private void beginTrial() {
+        testSpeed = tuneSpeeds[speedIndex];
         double value = tries()[trialIndex];
         if (stage == Stage.KP) {
             Shooter.kP = value;
@@ -344,7 +358,16 @@ public class TeleOp_ShooterAutoTune extends OpMode {
         }
     }
 
+    /** One fake ball at one speed done: keep the worst numbers, then the next speed or judge the candidate. */
     private void judge(double backSec, double over, double wobble) {
+        candBack = Math.max(candBack, backSec);
+        candOver = Math.max(candOver, over);
+        candWobble = Math.max(candWobble, wobble);
+        if (++speedIndex < tuneSpeeds.length && !Double.isInfinite(backSec)) { beginTrial(); return; }
+        backSec = candBack;
+        over = candOver;
+        wobble = candWobble;
+        resetCandidate();
         double value = tries()[trialIndex];
         boolean good = backSec < RESPONSE_LIMIT_SEC && over <= MAX_OVERSHOOT && wobble <= MAX_WOBBLE;
         String name = stage == Stage.KP ? String.format(Locale.US, "kP %.4f", value)
@@ -391,6 +414,8 @@ public class TeleOp_ShooterAutoTune extends OpMode {
             log.append("-> bang-bang OFF (it did not recover faster)\n");
         }
         shooter.setTuneMode(Shooter.TuneMode.NORMAL);
+        testSpeed = tuneSpeeds[1];
+        shooter.setAutoTarget(testSpeed);
         shooter.spinUp();
         phase = Phase.DONE;
         message = "PASS. A = SAVE.  B = throw away.  (Optional: load balls, hold RT, check the spread.)";
@@ -557,14 +582,14 @@ public class TeleOp_ShooterAutoTune extends OpMode {
                 || phase == Phase.TRIAL_DIP || phase == Phase.TRIAL_RECOVER;
         boolean good = phase == Phase.DONE || phase == Phase.SAVED || phase == Phase.FINE && shooter.isReady();
         leds.show(Leds.pick(failed, good && !tuning, tuning || shooter.isRunning()));
-        telemetry.addLine("=== SHOOTER AUTO TUNE (EASY) ===   B = stop");
+        telemetry.addLine("=== SHOOTER AUTO TUNE ===   B = stop");
         switch (phase) {
             case READY:
                 telemetry.addLine("1. No balls in the shooter. Hands clear of the flywheel.");
-                telemetry.addLine("2. D-pad up/down: your most used shooting speed.");
-                telemetry.addLine("3. Press A and wait (about 1.5 minutes).");
+                telemetry.addLine("2. Press A and wait (about 3-4 minutes). No speed to pick: it tunes at all three.");
                 telemetry.addLine("   (Y = skip to FINE TUNE with the saved numbers)");
-                telemetry.addData("Tune speed", "%.0f ticks/s", testSpeed);
+                telemetry.addData("Tune speeds (low / mid / high)", "%.0f / %.0f / %.0f",
+                        tuneSpeeds[0], tuneSpeeds[1], tuneSpeeds[2]);
                 if (shooter.getBatteryVoltage() < 12.3) {
                     telemetry.addLine("Battery is low: it still works, but a charged battery gives cleaner results.");
                 }
@@ -577,8 +602,9 @@ public class TeleOp_ShooterAutoTune extends OpMode {
                         POWERS[powerIndex], powerIndex + 1, POWERS.length));
                 break;
             case TRIAL_SETTLE: case TRIAL_DIP: case TRIAL_RECOVER:
-                telemetry.addLine(String.format(Locale.US, "Step %s  try %d of %d",
-                        stage == Stage.KP ? "3/4  kP" : "4/4  bang-bang", trialIndex + 1, tries().length));
+                telemetry.addLine(String.format(Locale.US, "Step %s  try %d of %d  at %.0f ticks/s (%s)",
+                        stage == Stage.KP ? "3/4  kP" : "4/4  bang-bang", trialIndex + 1, tries().length,
+                        testSpeed, speedIndex == 0 ? "low" : speedIndex == 1 ? "middle" : "high"));
                 break;
             case FINE:
                 telemetry.addLine("FINE TUNE | D-pad pick/change (LB x10, RB /10) | X wheel on/off | Y ball test");

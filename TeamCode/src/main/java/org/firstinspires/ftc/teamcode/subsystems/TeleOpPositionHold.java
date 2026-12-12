@@ -104,12 +104,25 @@ public final class TeleOpPositionHold {
     public static final double MAX_PUSH_SPEED_IN_PER_S = 120.0;
     public static final double MAX_PUSH_TURN_RAD_PER_S = Math.toRadians(720);
     private static final double MIN_JUMP_INCHES = 4.0, MIN_JUMP_RADIANS = Math.toRadians(15);
+    /**
+     * A single bad Pinpoint read (I2C hiccup) is skipped: the hold only faults after this many bad reads in a row.
+     * Before, one glitch latched the hold off until the driver touched a stick.
+     */
+    public static final int SENSOR_GLITCHES_ALLOWED = 3;
+    /**
+     * After a fault the hold re-arms BY ITSELF after this many seconds with the sticks still idle, capturing the
+     * spot the robot is at then (it never drives back to the old spot). 0 = only a stick move re-arms.
+     * A hold switched OFF for heading runaways stays off.
+     */
+    public static double AUTO_REARM_SEC = 0.5;
 
     // Keeps ownership/transition tests independent of Android; production uses PedroBackend below.
     public interface Backend {
         Pose updatePose();
         /** Robot velocity from the last updatePose() (field frame), or null if not known. */
         default Velocity lastVelocity() { return null; }
+        /** Pinpoint device status for telemetry ("READY", "CALIBRATING", "FAULT_..."). */
+        default String sensorStatus() { return "?"; }
         void hold(Pose target, double dt);
         /** Hold x/y (and heading unless overridden); turnPower = turn power to use instead (NaN = hold heading). */
         default void hold(Pose target, double dt, double turnPower) { hold(target, dt); }
@@ -119,11 +132,18 @@ public final class TeleOpPositionHold {
     }
 
     private final Backend backend;
+    /** Last pose read from Pinpoint and when (System.nanoTime), so one loop never reads it twice. */
+    private Pose lastPose;
+    private long lastPoseNanos = Long.MIN_VALUE;
+    /** A pose read less than this long ago is reused instead of reading Pinpoint again. */
+    private static final long POSE_REUSE_NANOS = 5_000_000L;
     private Pose target;
     private double idleSince = Double.NaN;
     private double previousTime = Double.NaN;
     private Pose previousPose;
     private boolean faulted;
+    private double faultedAt = Double.NaN, lastNow = Double.NaN;
+    private int sensorGlitches = 0;
     private String status = "Ready";
     private double offsetNow = 0, peakOffset = 0;
     /** The hold only arms after the driver has moved a stick once, so nothing moves the robot right after Play. */
@@ -177,15 +197,30 @@ public final class TeleOpPositionHold {
     }
 
     private boolean step(double now, double turnPowerRight, boolean aiming) {
-        if (faulted) { backend.stop(); return true; }
+        lastNow = now;
+        if (faulted) {
+            if (AUTO_REARM_SEC > 0 && Double.isFinite(now) && Double.isFinite(faultedAt)
+                    && now - faultedAt >= AUTO_REARM_SEC) {
+                // Re-arm here: fresh target at wherever the robot is now (never chases the old spot).
+                faulted = false;
+                target = null;
+                previousPose = null;
+                previousTime = Double.NaN;
+                idleSince = Double.NaN;
+                sensorGlitches = 0;
+            } else {
+                backend.stop();
+                return true;
+            }
+        }
         double dt = Double.isNaN(previousTime) ? 0 : now - previousTime;
         previousTime = now;
         if (!Double.isFinite(now) || dt < 0 || dt > MAX_LOOP_GAP_SECONDS) {
-            fail("Loop interrupted - move stick to rearm");
+            fail("Loop interrupted - re-arms by itself");
             return true;
         }
         try {
-            Pose pose = backend.updatePose();
+            Pose pose = freshPose();
             if (!finite(pose)) throw new IllegalStateException("Invalid pose");
             if (previousPose != null) {
                 double step = previousPose.distance(pose);
@@ -193,7 +228,7 @@ public final class TeleOpPositionHold {
                         Math.cos(pose.heading() - previousPose.heading())));
                 if (step > Math.max(MIN_JUMP_INCHES, MAX_PUSH_SPEED_IN_PER_S * dt)
                         || turn > Math.max(MIN_JUMP_RADIANS, MAX_PUSH_TURN_RAD_PER_S * dt)) {
-                    fail("Odometry jump - move stick to rearm");
+                    fail("Odometry jump - re-arms by itself");
                     return true;
                 }
             }
@@ -222,19 +257,25 @@ public final class TeleOpPositionHold {
                 // switch the hold off for the rest of the OpMode so it can never spin the robot.
                 if (++headingRunaways >= MAX_HEADING_RUNAWAYS) disabled = true;
                 fail(disabled ? "OFF: heading kept running away - check the Pinpoint heading (Pinpoint settings; the Tune Position Hold OpMode was removed)"
-                        : "Turned " + Math.round(Math.toDegrees(Math.abs(headingError))) + " deg off - move stick to rearm");
+                        : "Turned " + Math.round(Math.toDegrees(Math.abs(headingError))) + " deg off - re-arms by itself");
                 return true;
             }
             if (offset > MAX_HOLD_RANGE_INCHES) {
-                fail("Pushed beyond hold range - move stick to rearm");
+                fail("Pushed beyond hold range - re-arms by itself");
                 return true;
             }
             // Pedro's turn power is counter-clockwise positive; the aim PD's is clockwise positive.
             if (override) backend.hold(target, dt, -turnPowerRight); else backend.hold(target, dt);
             status = aiming ? (offset > 1.0 ? "Aiming, resisting push" : "Aiming, spot locked")
                     : offset > 1.0 || Math.abs(headingError) > Math.toRadians(3) ? "Resisting push" : "Holding";
+            sensorGlitches = 0;
         } catch (RuntimeException e) {
-            fail("Odometry/hold fault - move stick to rearm");
+            if (++sensorGlitches < SENSOR_GLITCHES_ALLOWED) {
+                backend.stop();   // skip this loop only; the target is kept
+                status = "Pinpoint glitch (" + backend.sensorStatus() + ")";
+                return true;
+            }
+            fail("Pinpoint not reading (" + backend.sensorStatus() + ") - re-arms by itself");
         }
         return true;
     }
@@ -245,6 +286,7 @@ public final class TeleOpPositionHold {
     }
 
     private void fail(String reason) {
+        faultedAt = lastNow;
         target = null;
         previousPose = null;
         faulted = true;
@@ -259,10 +301,16 @@ public final class TeleOpPositionHold {
         previousTime = Double.NaN;
         previousPose = null;
         faulted = false;
+        sensorGlitches = 0;
         status = "Ready";
     }
 
     public String getStatus() { return status; }
+
+    /** Pinpoint device status ("READY" when odometry is healthy). */
+    public String getSensorStatus() {
+        try { return backend.sensorStatus(); } catch (RuntimeException e) { return "?"; }
+    }
 
     /** How far the robot is from its held spot right now (inches; 0 when not holding). */
     public double getOffsetInches() { return target == null ? 0 : offsetNow; }
@@ -288,11 +336,19 @@ public final class TeleOpPositionHold {
     /** Reads the current Pinpoint pose safely (returns null if odometry is not ready). */
     public Pose readPose() {
         try {
-            Pose pose = backend.updatePose();
+            Pose pose = lastPose != null && System.nanoTime() - lastPoseNanos < POSE_REUSE_NANOS
+                    ? lastPose : freshPose();
             return finite(pose) ? pose : null;
         } catch (RuntimeException e) {
             return null;
         }
+    }
+
+    private Pose freshPose() {
+        Pose pose = backend.updatePose();
+        lastPose = pose;
+        lastPoseNanos = System.nanoTime();
+        return pose;
     }
 
     static DrivePowers limitPowers(DrivePowers powers) {
@@ -323,6 +379,8 @@ public final class TeleOpPositionHold {
             follower = Constants.createTeleOpHold(hardwareMap);
             stop();
         }
+
+        @Override public String sensorStatus() { return String.valueOf(pinpoint.getDeviceStatus()); }
 
         @Override public Pose updatePose() {
             // Read once, then validate BEFORE any controller or motor write.

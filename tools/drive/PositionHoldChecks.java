@@ -86,7 +86,7 @@ public final class PositionHoldChecks {
         check(!h.update(0, 0, 0, true, .44), "alignment/bypass wins");
         zero(b);
         check(TeleOpPositionHold.sticksIdle(.02, -.03, .01), "stick noise deadband");
-        check(!TeleOpPositionHold.sticksIdle(0, 0, .07), "rotation releases hold");
+        check(!TeleOpPositionHold.sticksIdle(0, 0, .10), "rotation releases hold");
 
         for (double heading : new double[] {Math.PI / 2, Math.PI, -Math.PI / 2}) {
             b = new Backend(); b.pose = new Pose(0, 0, heading); h = arm(b);
@@ -142,6 +142,29 @@ public final class PositionHoldChecks {
         b.pose = new Pose(5, 0, 0); h.update(0, 0, 0, false, .18);
         zero(b);
         check(h.getStatus().startsWith("Odometry jump"), "pose jump is treated as an odometry fault");
+
+        // A single Pinpoint glitch (one bad I2C read) is skipped: same target, the hold carries on.
+        b = new Backend(); h = arm(b);
+        b.bad = true;
+        check(h.update(0, 0, 0, false, .18), "glitch loop keeps the motors");
+        zero(b);
+        check(h.getStatus().startsWith("Pinpoint glitch"), "glitch reported: " + h.getStatus());
+        b.bad = false; b.pose = new Pose(1, 0, 0);
+        h.update(0, 0, 0, false, .20);
+        check(b.powers.forward() < 0 && b.target.x() == 0, "after a glitch the hold continues on the same target");
+        // Pinpoint lost for good: faults after the allowed glitches, then RE-ARMS BY ITSELF at the new spot.
+        b.bad = true;
+        h.update(0, 0, 0, false, .22); h.update(0, 0, 0, false, .24); h.update(0, 0, 0, false, .26);
+        zero(b);
+        check(h.getStatus().startsWith("Pinpoint not reading"), "persistent loss faults: " + h.getStatus());
+        b.bad = false; b.pose = new Pose(3, 0, 0);
+        int before = b.holds;
+        h.update(0, 0, 0, false, .40);
+        check(b.holds == before, "still latched right after the fault");
+        h.update(0, 0, 0, false, .80);   // past AUTO_REARM_SEC: re-arm, arming delay starts
+        h.update(0, 0, 0, false, .82);
+        h.update(0, 0, 0, false, .97);
+        check(b.holds > before && b.target.x() == 3, "auto re-arm holds the NEW spot, never drives back");
 
         for (int fault = 0; fault < 5; fault++) {
             b = new Backend(); h = arm(b);

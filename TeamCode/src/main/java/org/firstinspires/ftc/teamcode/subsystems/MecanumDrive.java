@@ -29,7 +29,7 @@ public class MecanumDrive {
             positionHold = TeleOpPositionHold.create(hwMap);
         } catch (RuntimeException e) {
             positionHold = null;
-            holdUnavailable = "Unavailable - check Pinpoint configuration";
+            holdUnavailable = "Unavailable - check Pinpoint/motor names in the configuration (" + e.getMessage() + ")";
             stop();
         }
     }
@@ -85,7 +85,8 @@ public class MecanumDrive {
     }
 
     public String getPositionHoldStatus() {
-        return positionHold == null ? holdUnavailable : positionHold.getStatus();
+        return positionHold == null ? holdUnavailable
+                : positionHold.getStatus() + "  [Pinpoint " + positionHold.getSensorStatus() + "]";
     }
 
     public void stop() {
@@ -104,8 +105,8 @@ public class MecanumDrive {
     double backRightMotorSpeed = 0;
 
     // ---------------------- Driver Speed Multipliers ----------------
-    double[] drivingSpeeds = {0.25, 0.5, 0.75, 1.0};
-    int drivingSpeedsIndex = 1;
+    double[] drivingSpeeds = {0.5, 0.75, 1.0};
+    int drivingSpeedsIndex = 0;
     private double speedMultiplier = 0.50; // Default drive speed at 50%
 
     /**
@@ -236,7 +237,7 @@ public class MecanumDrive {
     }
 
     /**
-     * Picks one of the speed presets by index (0 = 25%, 1 = 50%, 2 = 75%, 3 = 100%).
+     * Picks one of the speed presets by index (0 = 50%, 1 = 75%, 2 = 100%).
      */
     public void setSpeedIndex(int index) {
         drivingSpeedsIndex = Math.max(0, Math.min(drivingSpeeds.length - 1, index));
@@ -244,7 +245,7 @@ public class MecanumDrive {
     }
 
     /**
-     * Cycles through predefined driver speed steps (25%, 50%, 75%, 100%).
+     * Cycles through predefined driver speed steps (50%, 75%, 100%).
      */
     public void switchSpeed() {
         drivingSpeedsIndex = (drivingSpeedsIndex + 1) % drivingSpeeds.length;

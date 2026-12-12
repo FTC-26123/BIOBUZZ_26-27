@@ -19,7 +19,8 @@ import org.firstinspires.ftc.teamcode.subsystems.TurretAim;
 /**
  * Standard dual-controller TeleOp OpMode for competition driving.
  * Driver 1 controls Mecanum driving, speed multiplier switching, and AprilTag auto-rotation.
- * Driver 2 controls intake roller/windmill, shooter flywheel speeds, and servo gate release.
+ * Driver 2 controls intake, shooting and the turret: RT fire, Y spin up, RB flywheel off, LT/Back/LB intake,
+ * A = switch Hive side, B = Hive side AUTO, right stick = turret by hand. Flywheel speed is always automatic.
  *
  * <p>TURRET: point it STRAIGHT FORWARD before INIT. It then tracks our cell by itself the whole match (Limelight
  * to find it, odometry to stay on it while driving). G2 right stick left/right turns it by hand while pushed (stick right = clockwise). With "Fire only when aimed" on
@@ -55,6 +56,7 @@ public abstract class TeleOp_BaseCode extends OpMode {
         aprilTagAlignment.init(limelight, TeleOpRuntime);
         autoShot.init(hardwareMap, limelight, aprilTagAlignment, shooter, TeleOpRuntime);
         autoShot.lockAlliance(blueAlliance());
+        autoShot.setAlwaysAutoSpeed(true);   // flywheel speed always from the distance (no presets / trims)
         driveTrain.init(hardwareMap, aprilTagAlignment);
         intake.init(hardwareMap);
         leds.init(hardwareMap);        // does nothing if the Blinkin is missing
@@ -88,6 +90,7 @@ public abstract class TeleOp_BaseCode extends OpMode {
         TeleOpRuntime.reset();
         autoShot.start();
         turretAim.start();
+        lockedHiveCell = -1;
     }
 
     /**
@@ -104,6 +107,10 @@ public abstract class TeleOp_BaseCode extends OpMode {
         }
         // Limelight vision & AprilTag alignment updates
         boolean aim = aimButton();
+        // Driver 2: A = switch Hive side, B = back to AUTO (the UP cell).
+        if (gamepad2.aWasPressed()) switchHiveSide();
+        if (gamepad2.bWasPressed()) lockedHiveCell = -1;
+        applyHiveSide();
         autoShot.update(aim);
         turretAim.update(driveTrain.readPose(), driveTrain.readVelocity(), limelight.getLastResult(), blueAlliance(), -gamepad2.right_stick_x,
                 TeleOpRuntime.seconds());
@@ -122,7 +129,6 @@ public abstract class TeleOp_BaseCode extends OpMode {
 
         // Driver 2 Shooter Flywheel Control
         handleManualShootingControl(gamepad2);
-        handleShooterSpeedControl(gamepad2);
         shooter.update();
         // LEDs: RED problem (turret fault / dead zone, jam), GREEN ready to shoot, YELLOW getting there.
         boolean ledProblem = intake.isJammed() || turretAim.problem();
@@ -137,8 +143,7 @@ public abstract class TeleOp_BaseCode extends OpMode {
         telemetry.addLine("---------------- Statuses ---------------");
         telemetry.addData("Shooter (G2 hold RT fire / Y spin up / RB off)", shooter.getShooterStatus());
         telemetry.addData("Intake Status (G2 LT/Back/LB)", intake.getIntakeStatus());
-        telemetry.addData("Shot preset (Dpad Up next, Dpad Down prev, Dpad Right/Dpad Left +/-" + (int) Shooter.TRIM_STEP
-                + ", X clear)", shooter.getPresetText());
+        telemetry.addData("Hive side (G2 A switch / B auto)", hiveSideText());
         telemetry.addData("Flywheel", "%.0f of %.0f ticks/s  %s", shooter.getLastSpeed(),
                 shooter.getTargetLaunchPower(), Shooter.isUntuned() ? "NOT TUNED (fires anyway)"
                         : shooter.isReady() ? "READY" : shooter.isRunning() ? "..." : "off");
@@ -168,6 +173,37 @@ public abstract class TeleOp_BaseCode extends OpMode {
         autoShot.stop();
     }
 
+
+    // ---------------------- Hive side ----------------------
+    /** Hive side the turret locks on: -1 = AUTO (whichever of our cells is UP), 0 / 1 = that cell. */
+    private int lockedHiveCell = -1;
+
+    /**
+     * Switch side: from AUTO it locks the side OPPOSITE the one being tracked now (press it when the Hive flips);
+     * after that every press flips between the two sides.
+     */
+    private void switchHiveSide() {
+        if (lockedHiveCell < 0) {
+            int seen = autoShot.getTracker().getTrackedCell();
+            lockedHiveCell = seen >= 0 ? 1 - seen : 0;
+        } else {
+            lockedHiveCell = 1 - lockedHiveCell;
+        }
+    }
+
+    private void applyHiveSide() {
+        autoShot.getTracker().setLockedCell(lockedHiveCell);
+        turretAim.setLockedCell(lockedHiveCell);
+    }
+
+    private String hiveSideText() {
+        if (lockedHiveCell < 0) return "AUTO (UP cell)";
+        int first = (blueAlliance() ? org.firstinspires.ftc.teamcode.subsystems.ShotConfig.BLUE_FIRST_TAG
+                : org.firstinspires.ftc.teamcode.subsystems.ShotConfig.RED_FIRST_TAG)
+                + lockedHiveCell * org.firstinspires.ftc.teamcode.subsystems.ShotConfig.TAGS_PER_BASKET;
+        return String.format(java.util.Locale.US, "SIDE %d (tags %d-%d)", lockedHiveCell + 1, first, first + 3);
+    }
+
     // ---------------------- Driver Input Handlers ----------------------
 
     /**
@@ -185,29 +221,6 @@ public abstract class TeleOp_BaseCode extends OpMode {
         }
         if (gamepad2.yWasPressed()) {
             shooter.spinUp();
-        }
-    }
-
-    /**
-     * Shot power: Dpad Up = next preset, Dpad Down = previous preset,
-     * Dpad Right / Dpad Left = +/- {@link Shooter#TRIM_STEP} ticks/sec on the current preset, X = clear that trim.
-     * The trim stays with its preset, so a correction made at one shooting spot is still there next time.
-     */
-    private void handleShooterSpeedControl(Gamepad gamepad2) {
-        if (gamepad2.dpadUpWasPressed()) {
-            shooter.switchSpeed();
-        }
-        if (gamepad2.dpadDownWasPressed()) {
-            shooter.previousSpeed();
-        }
-        if (gamepad2.dpadRightWasPressed()) {
-            shooter.increaseTargetSpeed(Shooter.TRIM_STEP);
-        }
-        if (gamepad2.dpadLeftWasPressed()) {
-            shooter.decreaseTargetSpeed(Shooter.TRIM_STEP);
-        }
-        if (gamepad2.xWasPressed()) {
-            shooter.resetTrim();
         }
     }
 

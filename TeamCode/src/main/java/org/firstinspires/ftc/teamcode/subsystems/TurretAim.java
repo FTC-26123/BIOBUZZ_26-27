@@ -44,6 +44,11 @@ public final class TurretAim {
         }
     }
 
+    /** Driver's Hive-side lock: -1 = AUTO (the UP cell), 0 / 1 = only that cell of our alliance. */
+    public void setLockedCell(int cell) {
+        if (turret != null) turret.setLockedCell(cell);
+    }
+
     /** A working turret (false when there is none or it switched itself off with a fault). */
     public boolean isAvailable() { return turret != null && !turret.isFaulted(); }
 

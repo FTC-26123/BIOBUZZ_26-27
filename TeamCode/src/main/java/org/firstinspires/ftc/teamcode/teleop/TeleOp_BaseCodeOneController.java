@@ -54,6 +54,7 @@ public abstract class TeleOp_BaseCodeOneController extends OpMode {
         aprilTagAlignment.init(limelight, TeleOpRuntime);
         autoShot.init(hardwareMap, limelight, aprilTagAlignment, shooter, TeleOpRuntime);
         autoShot.lockAlliance(blueAlliance());
+        autoShot.setAlwaysAutoSpeed(true);   // flywheel speed always from the distance (no presets / trims)
         driveTrain.init(hardwareMap, aprilTagAlignment);
         intake.init(hardwareMap);
         leds.init(hardwareMap);        // does nothing if the Blinkin is missing
@@ -87,6 +88,7 @@ public abstract class TeleOp_BaseCodeOneController extends OpMode {
         TeleOpRuntime.reset();
         autoShot.start();
         turretAim.start();
+        lockedHiveCell = -1;
     }
 
     /**
@@ -103,6 +105,10 @@ public abstract class TeleOp_BaseCodeOneController extends OpMode {
         }
         // Limelight vision & AprilTag alignment updates
         boolean aim = aimButton();
+        // Dpad Left = switch Hive side, Dpad Up = back to AUTO (the UP cell).
+        if (gamepad1.dpadLeftWasPressed()) switchHiveSide();
+        if (gamepad1.dpadUpWasPressed()) lockedHiveCell = -1;
+        applyHiveSide();
         autoShot.update(aim);
         turretAim.update(driveTrain.readPose(), driveTrain.readVelocity(), limelight.getLastResult(), blueAlliance(), 0,
                 TeleOpRuntime.seconds());
@@ -121,7 +127,6 @@ public abstract class TeleOp_BaseCodeOneController extends OpMode {
 
         // Gamepad 1 Shooter Flywheel Control
         handleManualShootingControl(gamepad1);
-        handleShooterSpeedControl();
         shooter.update();
         // LEDs: RED problem (turret fault / dead zone, jam), GREEN ready to shoot, YELLOW getting there.
         boolean ledProblem = intake.isJammed() || turretAim.problem();
@@ -135,8 +140,7 @@ public abstract class TeleOp_BaseCodeOneController extends OpMode {
 
         telemetry.addData("Shooter (G1 hold RT fire / Y spin up / RB off)", shooter.getShooterStatus());
         telemetry.addData("Intake Status (G1 LT/Back/LB)", intake.getIntakeStatus());
-        telemetry.addData("Shot preset (Dpad Up next, Dpad Down prev, B/A +/-" + (int) Shooter.TRIM_STEP
-                + ", X clear)", shooter.getPresetText());
+        telemetry.addData("Hive side (Dpad Left switch / Dpad Up auto)", hiveSideText());
         telemetry.addData("Flywheel", "%.0f of %.0f ticks/s  %s", shooter.getLastSpeed(),
                 shooter.getTargetLaunchPower(), Shooter.isUntuned() ? "NOT TUNED (fires anyway)"
                         : shooter.isReady() ? "READY" : shooter.isRunning() ? "..." : "off");
@@ -166,6 +170,37 @@ public abstract class TeleOp_BaseCodeOneController extends OpMode {
         autoShot.stop();
     }
 
+
+    // ---------------------- Hive side ----------------------
+    /** Hive side the turret locks on: -1 = AUTO (whichever of our cells is UP), 0 / 1 = that cell. */
+    private int lockedHiveCell = -1;
+
+    /**
+     * Switch side: from AUTO it locks the side OPPOSITE the one being tracked now (press it when the Hive flips);
+     * after that every press flips between the two sides.
+     */
+    private void switchHiveSide() {
+        if (lockedHiveCell < 0) {
+            int seen = autoShot.getTracker().getTrackedCell();
+            lockedHiveCell = seen >= 0 ? 1 - seen : 0;
+        } else {
+            lockedHiveCell = 1 - lockedHiveCell;
+        }
+    }
+
+    private void applyHiveSide() {
+        autoShot.getTracker().setLockedCell(lockedHiveCell);
+        turretAim.setLockedCell(lockedHiveCell);
+    }
+
+    private String hiveSideText() {
+        if (lockedHiveCell < 0) return "AUTO (UP cell)";
+        int first = (blueAlliance() ? org.firstinspires.ftc.teamcode.subsystems.ShotConfig.BLUE_FIRST_TAG
+                : org.firstinspires.ftc.teamcode.subsystems.ShotConfig.RED_FIRST_TAG)
+                + lockedHiveCell * org.firstinspires.ftc.teamcode.subsystems.ShotConfig.TAGS_PER_BASKET;
+        return String.format(java.util.Locale.US, "SIDE %d (tags %d-%d)", lockedHiveCell + 1, first, first + 3);
+    }
+
     // ---------------------- Single Driver Input Handlers ----------------------
 
     /**
@@ -183,29 +218,6 @@ public abstract class TeleOp_BaseCodeOneController extends OpMode {
         }
         if (gamepad1.yWasPressed()) {
             shooter.spinUp();
-        }
-    }
-
-    /**
-     * Shot power: Dpad Up = next preset, Dpad Down = previous preset,
-     * B / A = +/- {@link Shooter#TRIM_STEP} ticks/sec on the current preset, X = clear that trim.
-     * The trim stays with its preset, so a correction made at one shooting spot is still there next time.
-     */
-    private void handleShooterSpeedControl() {
-        if (gamepad1.dpadUpWasPressed()) {
-            shooter.switchSpeed();
-        }
-        if (gamepad1.dpadDownWasPressed()) {
-            shooter.previousSpeed();
-        }
-        if (gamepad1.bWasPressed()) {
-            shooter.increaseTargetSpeed(Shooter.TRIM_STEP);
-        }
-        if (gamepad1.aWasPressed()) {
-            shooter.decreaseTargetSpeed(Shooter.TRIM_STEP);
-        }
-        if (gamepad1.xWasPressed()) {
-            shooter.resetTrim();
         }
     }
 

@@ -503,6 +503,12 @@ public final class Turret {
     /** Match TeleOp: sweep to find the cell when there is no target yet (only when SEARCH_WHEN_LOST is on). */
     public void setSearchEnabled(boolean enabled) { searchEnabled = enabled; }
 
+    /** Driver's Hive-side lock: -1 = AUTO (the UP cell), 0 / 1 = only that cell of our alliance. */
+    public void setLockedCell(int cell) {
+        targeting.setLockedCell(cell);
+        visionTracker.setLockedCell(cell);
+    }
+
     public void update(Pose pose, Velocity velocity, LLResult frame, boolean blue, boolean aim) {
         update(pose, velocity, frame, blue, aim, Double.NaN, true);
     }

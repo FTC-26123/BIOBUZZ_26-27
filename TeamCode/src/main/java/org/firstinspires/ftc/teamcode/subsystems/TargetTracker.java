@@ -41,6 +41,10 @@ public final class TargetTracker {
     private int historyCount = 0, historyNext = 0;
 
     private boolean visible = false, cellUp = false;
+    /** -1 = AUTO (prefer the UP cell). 0 / 1 = only ever track that cell of our alliance (driver's Hive-side button). */
+    private int lockedCell = -1;
+    /** Cell index (0/1) tracked in the current frame, -1 when nothing is visible. */
+    private int trackedCell = -1;
     private double aimErrorDeg = 0;
     private double aimForwardInches = Double.NaN, aimRightInches = Double.NaN;
     private double distanceInches = Double.NaN, aimHeightInches = Double.NaN, clusterDistanceInches = Double.NaN;
@@ -130,6 +134,7 @@ public final class TargetTracker {
         boolean bestUp = false;
         double bestTx = 0;
         for (int c = 0; c < cells; c++) {
+            if (lockedCell >= 0 && c != lockedCell) continue;   // the driver picked one side of the HIVE
             List<Tag> tags = byCell.get(c);
             if (tags.isEmpty()) continue;
             double height = 0, tx = 0;
@@ -144,6 +149,7 @@ public final class TargetTracker {
             }
         }
 
+        trackedCell = best;
         if (best >= 0) {
             List<Tag> tags = byCell.get(best);
             visible = true;
@@ -315,6 +321,14 @@ public final class TargetTracker {
 
     /** @return true if the tracked CELL is the upward one (the one to shoot into). */
     public boolean isCellUp() { return visible && cellUp; }
+
+    /** Only track this cell of our alliance: -1 = AUTO (prefer the UP one), 0 = first 4 tags, 1 = second 4 tags. */
+    public void setLockedCell(int cell) { lockedCell = (cell == 0 || cell == 1) ? cell : -1; }
+
+    public int getLockedCell() { return lockedCell; }
+
+    /** Cell index (0/1) tracked in the latest frame, or -1 when nothing is visible. */
+    public int getTrackedCell() { return visible ? trackedCell : -1; }
 
     /** Degrees the robot must turn to face the aim point; positive = to the right. Only meaningful while visible. */
     public double getAimErrorDeg() { return aimErrorDeg; }

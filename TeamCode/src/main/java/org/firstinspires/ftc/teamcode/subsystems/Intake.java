@@ -60,7 +60,7 @@ public class Intake {
 
     // ---------------------- Transfer ----------------------
     /** Signed velocity (ticks/sec) that moves elements INWARD (toward the shooter). */
-    public static final double TRANSFER_VELOCITY = -FEED_TICKS_PER_SEC;
+    public static final double TRANSFER_VELOCITY = -6000.0 * MOTOR_TICKS_PER_REV / 60.0;   // 100%: full motor speed
     /** Kept so older references still compile; a velocity in ticks/sec. Prefer {@link #TRANSFER_VELOCITY}. */
     public static final double TRANSFER_POWER = TRANSFER_VELOCITY;
     /** Kept so older references still compile; prefer {@link #TRANSFER_VELOCITY}. */
@@ -71,7 +71,7 @@ public class Intake {
      * Open-loop power (0..1) for the transfer while intaking with the windmill not feeding. Raise it if balls do
      * not climb the transfer; set 0 to keep the transfer off while intaking.
      */
-    public static double TRANSFER_INTAKE_POWER = 0.9;
+    public static double TRANSFER_INTAKE_POWER = 1.0;
     /** Soft start for the transfer velocity (ticks/sec per second) and its starting fraction. */
     public static final double TRANSFER_RAMP_TICKS_PER_SEC2 = 6000;
     public static final double TRANSFER_START_FRACTION = 0.40;

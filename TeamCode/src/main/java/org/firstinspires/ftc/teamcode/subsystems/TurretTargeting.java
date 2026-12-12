@@ -36,6 +36,18 @@ public final class TurretTargeting {
 
     /** The tag tracker (latest frame's tags). */
     public TargetTracker tracker() { return tracker; }
+
+    /**
+     * Driver's Hive-side lock: -1 = AUTO (whichever of our cells is UP), 0 / 1 = only that cell. Switching drops
+     * the remembered target so odometry does not keep aiming at the old side.
+     */
+    public void setLockedCell(int cell) {
+        int c = (cell == 0 || cell == 1) ? cell : -1;
+        if (c != tracker.getLockedCell()) {
+            tracker.setLockedCell(c);
+            clearTarget();
+        }
+    }
     private final HiveMotion hiveMotion = new HiveMotion();
 
     private int targetCell = -1;
