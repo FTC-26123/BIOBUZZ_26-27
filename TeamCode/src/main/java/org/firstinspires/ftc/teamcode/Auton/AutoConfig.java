@@ -119,9 +119,9 @@ public final class AutoConfig {
     // PARKING (just barely into the zone, entered from the side we started on, never touching the wall)
     // =====================================================================
     /** Gap between the robot's side and the loading-zone wall when parked (inches). */
-    public static double PARK_WALL_GAP_IN = 2.5;
+    public static double PARK_WALL_GAP_IN = 4.5;
     /** How far the robot's leading bumper goes past the zone's edge (inches). Small = "just barely in". */
-    public static double PARK_DEPTH_IN = 3.0;
+    public static double PARK_DEPTH_IN = 7.0;
     /** Length of the slow, straight slide into the zone (inches). */
     public static double PARK_SLIDE_IN = 10.0;
     /** Speed of that slide (inches/second). */

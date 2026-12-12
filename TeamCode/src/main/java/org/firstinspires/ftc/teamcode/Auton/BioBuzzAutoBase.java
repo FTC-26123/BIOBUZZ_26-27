@@ -610,13 +610,27 @@ public abstract class BioBuzzAutoBase extends OpMode {
      * Flywheel speed from the ODOMETRY distance whenever the camera has no distance (cell not in view yet): the
      * camera distance (AutoShot) takes over as soon as it sees the cell.
      */
+    private double lastAimHeightIn = Double.NaN;
+
     private void odometrySpeed(Pose p) {
         if (!AutoConfig.USE_DISTANCE_SPEED || !shooter.isAutoTarget()) return;
         TargetTracker tracker = autoShot.getTracker();
+        if (tracker.isVisible() && tracker.isCellUp() && Double.isFinite(tracker.getAimHeightInches())) {
+            lastAimHeightIn = tracker.getAimHeightInches();
+        }
         if (autoShot.isActive() && tracker.isVisible() && tracker.hasDistance()) return;
         ShotCalibration table = autoShot.getTable();
-        if (!table.isReady()) return;
-        double speed = table.measuredSpeedFor(odometryDistanceIn(p));
+        if (!table.available()) return;
+        // Same shot model + shot table as TeleOp, at the odometry distance and the opening's height (last seen by
+        // the camera, else worked out from the UP-cell tag height like TargetTracker does).
+        double aimHeight = lastAimHeightIn;
+        if (!Double.isFinite(aimHeight)) {
+            double tilt = Math.toRadians(ShotConfig.HIVE_TILT_DEG);
+            aimHeight = LimelightMount.BASKET_UP_TAG_HEIGHT_IN
+                    + (ShotConfig.CLUSTER_TO_OPENING_IN - ShotConfig.AIM_DEPTH_IN) * Math.sin(tilt)
+                    + ShotConfig.AIM_HEIGHT_FRACTION * ShotConfig.OPENING_HEIGHT_IN * Math.cos(tilt);
+        }
+        double speed = table.speedFor(odometryDistanceIn(p), aimHeight);
         if (!Double.isFinite(speed)) return;
         double step = Math.max(1, ShotConfig.AUTO_SPEED_STEP);
         speed = Math.round(speed / step) * step;

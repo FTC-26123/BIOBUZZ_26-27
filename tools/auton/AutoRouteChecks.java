@@ -19,10 +19,10 @@ public final class AutoRouteChecks {
 
     public static void main(String[] args) {
         // ----- plans
-        List<Waypoint> up4 = new ArrayList<>(AutoField.toShot(Side.UP));
-        List<Waypoint> down = new ArrayList<>(AutoField.toShot(Side.DOWN));
-        List<Waypoint> gardenA = new ArrayList<>(AutoField.toShot(Side.UP));
-        gardenA.addAll(AutoField.toGarden());
+        // Every plan shoots from the start spot first (no driving), so its route starts with the next drive.
+        List<Waypoint> up4 = new ArrayList<>();
+        List<Waypoint> down = new ArrayList<>();
+        List<Waypoint> gardenA = new ArrayList<>(AutoField.toGarden());
         gardenA.add(AutoField.gardenSweep());
         gardenA.addAll(AutoField.gardenToUpShot());
         List<Waypoint> gardenB = new ArrayList<>(gardenA);
@@ -47,7 +47,7 @@ public final class AutoRouteChecks {
         check(front >= AutoConfig.GARDEN_WALL_GAP_IN, "bumper stays off the wall during the pass");
 
         // ----- Blue is the exact 180-degree turn of Red
-        for (double[] p : new double[][] {AutoField.UP_START, AutoField.DOWN_SHOT, AutoField.parkPose(Side.UP)}) {
+        for (double[] p : new double[][] {AutoField.UP_START, AutoField.DOWN_RETURN_SHOT, AutoField.parkPose(Side.UP)}) {
             double[] f = AutoField.toField(true, p[0], p[1], p[2]);
             double[] back = AutoField.toRed(true, f[0], f[1], f[2]);
             check(Math.abs(back[0] - p[0]) < 1e-9 && Math.abs(back[1] - p[1]) < 1e-9

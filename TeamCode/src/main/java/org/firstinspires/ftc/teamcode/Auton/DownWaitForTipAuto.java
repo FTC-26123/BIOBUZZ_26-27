@@ -29,11 +29,10 @@ public abstract class DownWaitForTipAuto extends BioBuzzAutoBase {
     protected void begin() {
         aimAt(AutoField.Side.DOWN);
         if (AutoConfig.DOWN_SPIN_FLYWHEEL_WHILE_WAITING) spinUp();
-        drive(AutoField.toShot(AutoField.Side.DOWN));
-        onMark = false;
+        onMark = true;   // waits and shoots from the start spot; it only drives forward to park
         ballsLeft = AutoConfig.BALLS;
-        s = S.TO_MARK;
-        say("Forward to the shot mark, watching our cell");
+        s = S.WAIT;
+        say("Waiting on the start spot for our cell to tip UP");
     }
 
     @Override

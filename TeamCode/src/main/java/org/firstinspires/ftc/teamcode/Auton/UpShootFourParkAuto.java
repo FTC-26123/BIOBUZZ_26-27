@@ -18,9 +18,9 @@ public abstract class UpShootFourParkAuto extends BioBuzzAutoBase {
     protected void begin() {
         aimAt(AutoField.Side.UP);
         spinUp();
-        drive(AutoField.toShot(AutoField.Side.UP));
-        onMark = shooting = false;
-        say("Forward to the shot mark");
+        onMark = true;   // shoots from the start spot: no drive first
+        shooting = false;
+        say("Shooting from the start spot");
     }
 
     @Override

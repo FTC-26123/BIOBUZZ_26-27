@@ -39,10 +39,11 @@ public final class AutoField {
     public static final double[] UP_START = {56.577, 9.165, 90};
     /** Same spot for every DOWN-side auton: back on the wall, facing our DOWN cell (field-centred -0.245, +1.564 m). */
     public static final double[] DOWN_START = {61.104, 132.335, 270};
-    /** UP-side shot mark: 18 in straight out from the wall (the old Basket 1 mark). */
-    public static final double[] UP_SHOT = {57.015, 27.481, 90};
-    /** DOWN-side shot mark: the UP mark mirrored across the field's middle line. */
-    public static final double[] DOWN_SHOT = {57.015, 114.019, 270};
+    /** Every auton shoots its preloads FROM THE START SPOT (no drive first); speed from the distance + shot table. */
+    public static final double[] UP_SHOT = UP_START, DOWN_SHOT = DOWN_START;
+    /** Later volleys (after the garden / at the other cell): back on the start spot, 2 in off the wall. */
+    public static final double[] UP_RETURN_SHOT = {UP_START[0], UP_START[1] + 2.0, 90};
+    public static final double[] DOWN_RETURN_SHOT = {DOWN_START[0], DOWN_START[1] - 2.0, 270};
 
     // ------------------------------------------------------------------ Hive cells (aim points)
     /** Aim point of our UP-side cell (Basket 1 end) and DOWN-side cell (Basket 2 end). */
@@ -71,8 +72,8 @@ public final class AutoField {
     public static final double GARDEN_BALL_Y = 1.4, BALL_R = 1.4;
 
     // ------------------------------------------------------------------ corridor points left of the frame
-    /** Lane up the left side of the frame (centre x): 8 in from the metal, clear of a robot parked in the zone. */
-    public static final double LANE_X = 29.0;
+    /** Lane up the left side of the frame (centre x): 5 in from the metal, clear of a robot parked in the zone. */
+    public static final double LANE_X = 31.0;
     static final double[] BOTTOM_CORNER = {24.0, 30.0};
     static final double[] TURN_SPOT = {24.0, 72.0};
     static final double LANE_LOW_Y = 80.0, LANE_TOP_Y = 112.0;
@@ -143,17 +144,12 @@ public final class AutoField {
         return new Waypoint(name, x, y, deg, 1.0, inPerSec);
     }
 
-    /** Start wall -> this side's shot mark (one straight leg forward). */
-    public static List<Waypoint> toShot(Side side) {
-        List<Waypoint> out = new ArrayList<>();
-        out.add(wp("Forward to the shot mark", shot(side)));
-        return out;
-    }
-
-    /** UP shot mark -> garden -> slow pass along the balls (intake runs during the last leg). */
+    /** UP start spot (or return spot) -> garden, lined up for the slow pass. */
     public static List<Waypoint> toGarden() {
         List<Waypoint> out = new ArrayList<>();
         double lane = gardenLaneY(), x0 = gardenSweepStartX();
+        // Straight forward off the wall first: the robot cannot turn round with its back on the wall.
+        out.add(wp("Forward off the wall", UP_START[0], 24.0, 90));
         // Turn round (intake towards the wall) well away from the walls, finished before the robot gets close.
         out.add(turning("Turn towards the garden", x0 + 4.0, lane + 9.0, 270, 0.7));
         out.add(wp("Line up on the garden", x0, lane, 270));
@@ -165,20 +161,22 @@ public final class AutoField {
         return slow("Slow pass over the garden", gardenSweepEndX(), gardenLaneY(), 270, AutoConfig.GARDEN_SWEEP_IN_PER_SEC);
     }
 
-    /** Garden -> back to the UP shot mark (back out first, then turn round on the way). */
+    /** Garden -> back onto the UP start spot (back out, turn round away from the wall, then straight back). */
     public static List<Waypoint> gardenToUpShot() {
         List<Waypoint> out = new ArrayList<>();
         out.add(wp("Back out of the garden", 22.0, 22.0, 270));
-        out.add(turning("Back to the UP shot mark", UP_SHOT[0], UP_SHOT[1], 90, 0.6));
+        out.add(turning("Turn back towards the Hive", UP_START[0], 24.0, 90, 0.7));
+        out.add(wp("Back onto the start spot", UP_RETURN_SHOT));
         return out;
     }
 
-    /** UP shot mark -> DOWN shot mark, up the lane left of the frame, turning round at the top. */
+    /** UP start spot -> DOWN start spot, up the lane left of the frame, turning round at the top. */
     public static List<Waypoint> upShotToDownShot() {
         List<Waypoint> out = new ArrayList<>();
         out.add(wp("To the left lane", LANE_X, 30.0, 90));
         out.add(wp("Up the left lane", LANE_X, LANE_TOP_Y, 90));
-        out.add(wp("Across to the DOWN shot mark", DOWN_SHOT));
+        out.add(turning("Turn round towards the Hive", DOWN_START[0], 116.0, 270, 0.7));
+        out.add(wp("Back onto the DOWN start spot", DOWN_RETURN_SHOT));
         return out;
     }
 
@@ -193,6 +191,8 @@ public final class AutoField {
         double laneDeg = Math.abs(wrapDeg(deg - 90)) <= 90 ? 90 : 270;
         if (side == Side.UP) {
             if (top || (!bottom && !left && y >= 70)) {
+                // Straight off the top wall first (the DOWN start spot sits next to a flower pot).
+                if (y > TOP_CORNER[1] + 2) out.add(wp("Straight off the wall", x, TOP_CORNER[1], deg));
                 if (x > LANE_X + 1 || y > LANE_TOP_Y + 1) out.add(wp("To the left lane", LANE_X, LANE_TOP_Y, laneDeg));
                 out.add(wp("Down the left lane", LANE_X, LANE_LOW_Y, laneDeg));
                 out.add(wp("Turn to face the zone", TURN_SPOT[0], TURN_SPOT[1], 90));

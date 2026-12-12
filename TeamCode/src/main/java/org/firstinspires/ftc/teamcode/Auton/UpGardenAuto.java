@@ -43,10 +43,10 @@ public abstract class UpGardenAuto extends BioBuzzAutoBase {
     protected void begin() {
         aimAt(AutoField.Side.UP);
         spinUp();
-        drive(AutoField.toShot(AutoField.Side.UP));
-        onMark = shooting = false;
+        onMark = true;   // shoots from the start spot: no drive first
+        shooting = false;
         s = S.FIRST_VOLLEY;
-        say("Forward to the shot mark");
+        say("Shooting from the start spot");
     }
 
     @Override
@@ -103,7 +103,7 @@ public abstract class UpGardenAuto extends BioBuzzAutoBase {
 
             case RETURN:
                 if (!onMark) onMark = driveDone(now, p);
-                if (hive.confirmedUp(now) && (onMark || nearMark(p, AutoField.UP_SHOT))) {
+                if (hive.confirmedUp(now) && (onMark || nearMark(p, AutoField.UP_RETURN_SHOT))) {
                     startSecond(true, "Still UP: shooting");
                 } else if (hive.confirmedDown(now)) {
                     notUp(now, p, "Our cell tipped DOWN");
@@ -138,8 +138,8 @@ public abstract class UpGardenAuto extends BioBuzzAutoBase {
 
             case TO_OTHER:
                 if (!onMark) onMark = driveDone(now, p);
-                if (hive.confirmedUp(now) && (onMark || nearMark(p, AutoField.DOWN_SHOT))) {
-                    beginVolley(AutoConfig.BALLS, AutoField.DOWN_SHOT, true);
+                if (hive.confirmedUp(now) && (onMark || nearMark(p, AutoField.DOWN_RETURN_SHOT))) {
+                    beginVolley(AutoConfig.BALLS, AutoField.DOWN_RETURN_SHOT, true);
                     s = S.OTHER_VOLLEY;
                     say("Other cell is UP: shooting");
                 } else if (onMark) {
@@ -150,14 +150,14 @@ public abstract class UpGardenAuto extends BioBuzzAutoBase {
 
             case CHECK_OTHER:
                 if (hive.confirmedUp(now)) {
-                    beginVolley(AutoConfig.BALLS, AutoField.DOWN_SHOT, true);
+                    beginVolley(AutoConfig.BALLS, AutoField.DOWN_RETURN_SHOT, true);
                     s = S.OTHER_VOLLEY;
                     say("Other cell is UP: shooting");
                 } else if (hive.confirmedDown(now)) {
                     beginPark(p, "Other cell is DOWN too: parking");
                 } else if (now - since >= 2 * AutoConfig.HIVE_CHECK_SEC) {
                     // Not seen: ours tipped DOWN, so this one went UP. Shoot; it stops if this cell shows DOWN.
-                    beginVolley(AutoConfig.BALLS, AutoField.DOWN_SHOT, false, true);
+                    beginVolley(AutoConfig.BALLS, AutoField.DOWN_RETURN_SHOT, false, true);
                     s = S.OTHER_VOLLEY;
                     say("Other cell not in view (ours tipped, so it is UP): shooting");
                 }
@@ -172,7 +172,7 @@ public abstract class UpGardenAuto extends BioBuzzAutoBase {
 
     private void startSecond(boolean needUp, String why) {
         spinUp();
-        beginVolley(AutoConfig.BALLS, AutoField.UP_SHOT, needUp, true);
+        beginVolley(AutoConfig.BALLS, AutoField.UP_RETURN_SHOT, needUp, true);
         s = S.SECOND_VOLLEY;
         say(why);
     }
@@ -185,7 +185,7 @@ public abstract class UpGardenAuto extends BioBuzzAutoBase {
         }
         List<AutoField.Waypoint> trip = AutoField.upShotToDownShot();
         double need = routeSeconds(p, trip) + AutoConfig.HIVE_CHECK_SEC + 3.0
-                + parkSecondsFrom(AutoField.DOWN_SHOT) + AutoConfig.PARK_MARGIN_SEC;
+                + parkSecondsFrom(AutoField.DOWN_RETURN_SHOT) + AutoConfig.PARK_MARGIN_SEC;
         if (now + need >= AutoConfig.PARK_BY_SEC) {
             beginPark(p, why + ", no time for the other cell: parking");
             return;
@@ -203,6 +203,6 @@ public abstract class UpGardenAuto extends BioBuzzAutoBase {
         List<AutoField.Waypoint> trip = new ArrayList<>(AutoField.toGarden());
         trip.add(AutoField.gardenSweep());
         trip.addAll(AutoField.gardenToUpShot());
-        return routeSeconds(p, trip) + AutoConfig.GARDEN_DWELL_SEC + parkSecondsFrom(AutoField.UP_SHOT);
+        return routeSeconds(p, trip) + AutoConfig.GARDEN_DWELL_SEC + parkSecondsFrom(AutoField.UP_RETURN_SHOT);
     }
 }

@@ -9,18 +9,20 @@ There are 12 OpModes: six plans, each with a Red and a Blue version. They are in
 
 | OpMode | Start | What it does |
 | --- | --- | --- |
-| UP: Shoot 4 + Park | UP | Drives forward to the shot mark and shoots all 4 balls, starting while still rolling. Then it parks. |
-| DOWN: Wait for Tip, Shoot + Park | DOWN | Drives forward and watches our lowered cell. It feeds balls only while the camera confirms the cell is UP. At 25.0 s it parks, even if it is in the middle of a volley. |
-| UP: Shoot 3 + Garden + Shoot if UP + Park | UP | Shoots 3 balls and keeps 1. Takes 3 balls from our garden with a slow pass. Goes back to the mark: if our cell is still UP it shoots everything, otherwise it parks. |
-| UP: Shoot 3 + Garden + UP or Other Cell + Park | UP | Same as above. If our cell has tipped, it goes up the left lane to the DOWN-side mark, checks that cell is UP, and shoots there before parking. |
+| UP: Shoot 4 + Park | UP | Shoots all 4 balls from the start spot without driving, then drives forward and parks. |
+| DOWN: Wait for Tip, Shoot + Park | DOWN | Stays on the start spot and watches our lowered cell. It feeds balls only while the camera confirms the cell is UP. Then it drives forward and parks. At 25.0 s it parks, even in the middle of a volley. |
+| UP: Shoot 3 + Garden + Shoot if UP + Park | UP | Shoots 3 balls from the start spot and keeps 1. Takes 3 balls from our garden with a slow pass. Goes back to the start spot, 2 in off the wall: if our cell is still UP it shoots everything, otherwise it parks. |
+| UP: Shoot 3 + Garden + UP or Other Cell + Park | UP | Same as above. If our cell has tipped, it goes up the left lane to the DOWN-side start spot, 2 in off the wall, checks that cell is UP, and shoots there before parking. It goes only if its time estimate allows. |
 | UP: Park Only / DOWN: Park Only | UP / DOWN | Parks only. |
 
 **Starts.** Every UP auton starts from the same spot, and so does every DOWN auton. The robot's back is on the wall
 and it faces the Hive. Point the turret straight forward before INIT. INIT shows the start position in field metres.
 
+**Shooting spot.** Every volley is shot from the start spot: the robot does not drive forward to shoot. The flywheel speed comes from that distance through the shot model and shot table. The robot drives forward only to park, or to reach the garden.
+
 **Parking.** The robot always enters the zone from the side it started on. UP robots come from below, front first;
-DOWN robots come from above. It drives a slow, straight slide until the bumper is `PARK_DEPTH_IN` (3 in) inside the
-zone, stops `PARK_WALL_GAP_IN` (2.5 in) from the wall, and stays in its own half. A teammate may already be parked in
+DOWN robots come from above. It drives a slow, straight slide until the bumper is `PARK_DEPTH_IN` (7 in) inside the
+zone, stops `PARK_WALL_GAP_IN` (4.5 in) from the wall, and stays in its own half. A teammate may already be parked in
 the other half.
 
 **Time.** Each loop first checks whether the robot must leave now to be parked by 29.5 s. If so it parks, whatever it
