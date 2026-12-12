@@ -49,7 +49,8 @@ import java.util.List;
  * Optional parts switch themselves off when they are not available:
  * camera aim/speed/tip detection needs ShotConfig.AUTO_SHOT_ENABLED and a Limelight.
  */
-@Autonomous(name = "OLD (no turret) BIOBuzz Auto", group = "26123 OLD")
+// Hidden by the team (codex/turret-two-tip-team): OLD (no turret) auto.
+// @Autonomous(name = "OLD (no turret) BIOBuzz Auto", group = "26123 OLD")
 public class BioBuzzAuto extends OpMode {
 
     private static final String[] PLAN_NAMES = {"Shoot + park", "Park only"};

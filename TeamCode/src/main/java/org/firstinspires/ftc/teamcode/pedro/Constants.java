@@ -32,15 +32,33 @@ public class Constants {
     public static PinpointConfig localizerConfig = new PinpointConfig(c -> {
         c.name.set("pinpoint");
         c.podType.set(GoBildaPinpointDriver.GoBildaOdometryPods.goBILDA_4_BAR_POD);
-        c.xPodOffset.set(-5.161768995870755);
-        c.yPodOffset.set(-3.5600169624869284);
+        c.xPodOffset.set(0.19415663921926907);
+        c.yPodOffset.set(-7.562896848663571);
         c.xPodDirection.set(GoBildaPinpointDriver.EncoderDirection.FORWARD);
         c.yPodDirection.set(GoBildaPinpointDriver.EncoderDirection.FORWARD);
         c.globalDistanceUnit.set(DistanceUnit.INCH);
         c.offsetUnits.set(DistanceUnit.INCH);
     });
     /** Team-provided hardware tuning; simulator cycles use their separate SimPedro model. */
-    public static ForesightConfig foresightConfig = new ForesightConfig(Constants::applyForesight);
+    public static ForesightConfig foresightConfig = new ForesightConfig(c -> {
+            Controller primaryTranslationalForward = Controller.proportional(0.2795358945049081);
+            Controller secondaryTranslationalForward = Controller.proportional(0.10328104368289763);
+            Controller primaryTranslationalLateral = Controller.proportional(0.3605235586369851);
+            Controller secondaryTranslationalLateral = Controller.proportional(0.13320382154945895);
+
+            c.forwardTranslational.set(Controller.piecewise(secondaryTranslationalForward).put(2.5, primaryTranslationalForward));
+            c.strafeTranslational.set(Controller.piecewise(secondaryTranslationalLateral).put(2.5, primaryTranslationalLateral));
+            c.coast.set(Controller.proportionalFeedforward(0.01701058647677865));
+            c.brake.set(Controller.proportionalFeedforward(0.01445899850526185));
+            c.headingFeedback.set(Controller.proportional(4.4994436615929985));
+            c.headingBrakeCoefficients.set(Vector2D.cartesian(0.043235925697541616, 0.004939459903069004));
+            c.linearBrakeCoefficients.set(Matrix.diag(0.07594877596139049, 0.045901038157680575));
+            c.quadraticBrakeCoefficients.set(Matrix.diag(0.0012450739683930474, 0.0016868437246532948));
+            c.maxAchievableForwardVelocity.set(62.95637942396337);
+            c.maxAchievableStrafeVelocity.set(53.04377996760094);
+            c.naturalForwardDeceleration.set(28.44134393345841);
+            c.naturalStrafeDeceleration.set(61.808656886703105);
+    });
 
     /**
      * TeleOp position hold only: multiplies the translational hold correction. 1.0 = the autonomous strength;
@@ -49,7 +67,7 @@ public class Constants {
      */
     public static double TELEOP_HOLD_STIFFNESS = 2.5;
 
-    /** Same tuning as {@link #foresightConfig} plus a hold-point stiffness multiplier. */
+    /** TeleOp tuning plus a hold-point stiffness multiplier. */
     public static ForesightConfig holdConfig(double translationalScaling) {
         return new ForesightConfig(c -> {
             applyForesight(c);
@@ -57,14 +75,14 @@ public class Constants {
         });
     }
 
-    /** Follower for the TeleOp position hold: same hardware and tuning as autonomous, stiffer hold. */
+    /** Follower for the TeleOp position hold: shared hardware and TeleOp-specific tuning. */
     public static Follower createTeleOpHold(HardwareMap h) {
         org.firstinspires.ftc.teamcode.subsystems.BulkReads.enable(h);
         return new Follower(new PinpointLocalizer(h, localizerConfig),
                 new Mecanum(h, drivetrain()), new Foresight(holdConfig(TELEOP_HOLD_STIFFNESS)));
     }
 
-    /** Team-provided hardware tuning, shared by autonomous and the TeleOp hold. */
+    /** Team-provided tuning for TeleOp position hold. */
     public static void applyForesight(ForesightConfig c) {
         Controller primaryTranslationalForward = Controller.proportional(0.30024079620465516);
         Controller secondaryTranslationalForward = Controller.proportional(0.11093095161579151);
