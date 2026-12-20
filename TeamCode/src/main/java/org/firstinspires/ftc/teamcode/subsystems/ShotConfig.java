@@ -112,6 +112,12 @@ public final class ShotConfig {
     // =====================================================================
     /** TUNE: where in the opening to aim, 0 = bottom lip, 1 = top. Depends on our shooter angle. */
     public static double AIM_HEIGHT_FRACTION = 0.4;
+    /**
+     * true = over the floor, aim at the very FRONT of the opening (its front/bottom lip, the part of the HIVE
+     * nearest the robot), dead centre left-right; the aim height only sets how high (flywheel speed).
+     * false = aim at the point part-way up the tilted opening, which sits ~3 in further back, toward the tags.
+     */
+    public static boolean AIM_AT_OPENING_FRONT = true;
     /** How far inside the CELL past the opening to aim (inches). Normally 0. */
     public static double AIM_DEPTH_IN = 0.0;
     /** Game manual: cluster centre to the opening, along the CELL's bottom face (9.94 - 2.75 in). */

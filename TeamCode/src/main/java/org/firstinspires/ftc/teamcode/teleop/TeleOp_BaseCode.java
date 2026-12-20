@@ -191,7 +191,12 @@ public abstract class TeleOp_BaseCode extends OpMode {
         }
     }
 
+    private final org.firstinspires.ftc.teamcode.subsystems.HiveTipFollower tipFollower =
+            new org.firstinspires.ftc.teamcode.subsystems.HiveTipFollower();
+
     private void applyHiveSide() {
+        // A locked side seen lowered for a moment = the Hive tipped: lock the other (UP) side by itself.
+        lockedHiveCell = tipFollower.follow(lockedHiveCell, autoShot.getTracker(), TeleOpRuntime.seconds());
         autoShot.getTracker().setLockedCell(lockedHiveCell);
         turretAim.setLockedCell(lockedHiveCell);
     }

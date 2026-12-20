@@ -29,6 +29,15 @@ import java.util.Locale;
  * "too high"). After {@link #CLEAN_TO_SAVE} clean in a row it SAVES BY ITSELF (the first save calibrates the
  * shooter strength). Then drive at least {@link #NEW_SPOT_IN} in closer / farther and repeat.
  *
+ * <p><b>FRESH START:</b> in INIT press G1 Y twice (or hold BACK 2 s after START) to delete every saved spot.
+ *
+ * <p><b>LEARN {@link #SPOTS_TO_LEARN} SPOTS ON ONE SIDE:</b> leave the Hive as it is and save
+ * {@link #SPOTS_TO_LEARN} distances, close to far (the screen suggests the next one). Then it switches to TEST.
+ *
+ * <p><b>TEST BOTH SIDES:</b> the flywheel uses the learned speeds only (nothing is saved). Answer every ball the
+ * same way; the screen keeps a score per Hive side. Tip the Hive and test the other side: the turret follows
+ * the UP side by itself. Right stick click (either gamepad) switches LEARN / TEST, to fix a bad distance.
+ *
  * <p>Also: sticks drive (slow), LT intake on / LB off, A = save now, Y = delete the saved spot nearest this
  * distance, hold BACK 2 s = delete everything.
  */
@@ -40,6 +49,8 @@ public class TeleOp_ShotTable extends OpMode {
     public static double MIN_STEP = 2;
     public static double NEW_SPOT_IN = 6;
     public static double FIRST_TEST_SPEED = 1700;
+    /** Spots to learn (on one side of the Hive) before it switches to testing both sides. */
+    public static int SPOTS_TO_LEARN = 10;
 
     private final Shooter shooter = new Shooter();
     private final Intake intake = new Intake();
@@ -60,6 +71,13 @@ public class TeleOp_ShotTable extends OpMode {
     private double tooLowMax = Double.NaN, tooHighMin = Double.NaN;
     private double spotDistance = Double.NaN;
     private int cleanInARow, clean, bottomLip, topLip, shortMiss, longMiss;
+    /** G1 Y pressed once in INIT: the next press deletes every saved spot. */
+    private boolean deleteArmed = false;
+    /** false = LEARN (speed search + save), true = TEST (learned speeds only, score per Hive side). */
+    private boolean testing = false;
+    private int shotSide = -1, lastKnownSide = -1;
+    /** TEST score per side: [side][0 clean, 1 lip, 2 short, 3 long]. */
+    private final int[][] score = new int[2][4];
 
     private static final String[] SETUP_NAMES = {
             "Launch angle (deg above level)",
@@ -109,6 +127,19 @@ public class TeleOp_ShotTable extends OpMode {
     public void init_loop() {
         if (gamepad1.xWasPressed()) blue = true;
         if (gamepad1.bWasPressed()) blue = false;
+        // G1 Y twice = delete every saved spot (start fresh). The first save after that re-calibrates.
+        if (gamepad1.yWasPressed()) {
+            if (!deleteArmed) {
+                deleteArmed = learnedAnything();
+                message = deleteArmed ? "Press G1 Y AGAIN to DELETE all " + ShotConfig.SHOT_TABLE.length + " saved spot(s)"
+                        : "No saved spots - already fresh";
+            } else {
+                RobotSettings.clearShotTable();
+                deleteArmed = false;
+                message = RobotSettings.problem().isEmpty() ? "DELETED all saved spots - starting fresh"
+                        : RobotSettings.problem();
+            }
+        }
         int n = SETUP_NAMES.length;
         if (gamepad1.dpadDownWasPressed()) setupLine = (setupLine + 1) % n;
         if (gamepad1.dpadUpWasPressed()) setupLine = (setupLine + n - 1) % n;
@@ -126,7 +157,7 @@ public class TeleOp_ShotTable extends OpMode {
         }
         telemetry.addData("Alliance (X blue / B red)", blue ? "BLUE" : "RED");
         telemetry.addData("Turret", turretAim.initText());
-        telemetry.addLine(learnedAnything() ? "Already learned: " + ShotConfig.SHOT_TABLE.length + " spot(s)"
+        telemetry.addLine(learnedAnything() ? "Already learned: " + ShotConfig.SHOT_TABLE.length + " spot(s)  (G1 Y twice = DELETE all)"
                 : "Nothing learned yet: the first ball uses the first test speed");
         if (!message.isEmpty()) telemetry.addLine(message);
         telemetry.addLine("Turret pointing forward, then START.");
@@ -141,6 +172,8 @@ public class TeleOp_ShotTable extends OpMode {
         message = "";
         lastShotCount = shooter.getShotCount();
         resetSpot();
+        testing = ShotConfig.SHOT_TABLE.length >= SPOTS_TO_LEARN;
+        for (int[] k : score) java.util.Arrays.fill(k, 0);
     }
 
     @Override
@@ -154,13 +187,26 @@ public class TeleOp_ShotTable extends OpMode {
 
         boolean haveDistance = tracker.isVisible() && tracker.hasDistance();
         double distance = haveDistance ? tracker.getDistanceInches() : Double.NaN;
+        if (tracker.isVisible() && tracker.isCellUp() && tracker.getTrackedCell() >= 0) lastKnownSide = tracker.getTrackedCell();
 
-        if (haveDistance && !Double.isNaN(spotDistance) && Math.abs(distance - spotDistance) > NEW_SPOT_IN
-                && !awaitingAnswer) {
+        // Right stick click: switch LEARN / TEST.
+        if ((gamepad1.rightStickButtonWasPressed() | gamepad2.rightStickButtonWasPressed()) && !awaitingAnswer) {
+            testing = !testing;
             resetSpot();
-            message = "New spot - starting from the best guess here";
+            message = testing ? "TEST mode: learned speeds only - shoot both sides of the Hive"
+                    : "LEARN mode: speed search + save at this distance";
         }
-        if (Double.isNaN(spotDistance)) testSpeed = startingSpeed(distance);
+
+        if (testing) {
+            testSpeed = startingSpeed(distance);   // the learned table/model for this distance
+        } else {
+            if (haveDistance && !Double.isNaN(spotDistance) && Math.abs(distance - spotDistance) > NEW_SPOT_IN
+                    && !awaitingAnswer) {
+                resetSpot();
+                message = "New spot - starting from the best guess here";
+            }
+            if (Double.isNaN(spotDistance)) testSpeed = startingSpeed(distance);
+        }
         shooter.setAutoTarget(testSpeed);
 
         if (gamepad1.right_trigger > 0.5 || gamepad2.right_trigger > 0.5) shooter.start();
@@ -175,7 +221,8 @@ public class TeleOp_ShotTable extends OpMode {
             if (!awaitingAnswer) {
                 awaitingAnswer = true;
                 lastBallSpeed = testSpeed;
-                if (Double.isNaN(spotDistance) && haveDistance) spotDistance = distance;
+                shotSide = lastKnownSide;
+                if (!testing && Double.isNaN(spotDistance) && haveDistance) spotDistance = distance;
             }
         }
 
@@ -185,7 +232,10 @@ public class TeleOp_ShotTable extends OpMode {
         if (gamepad1.dpadDownWasPressed() | gamepad2.dpadDownWasPressed())   answer("MISSED SHORT", -2, distance);
         if (gamepad1.dpadUpWasPressed() | gamepad2.dpadUpWasPressed())       answer("MISSED LONG", +2, distance);
 
-        if (gamepad1.aWasPressed() | gamepad2.aWasPressed()) save(distance);
+        if (gamepad1.aWasPressed() | gamepad2.aWasPressed()) {
+            if (testing) message = "TEST mode does not save - right stick click = LEARN first";
+            else save(distance);
+        }
         if (gamepad1.yWasPressed() | gamepad2.yWasPressed()) {
             double[] removed = RobotSettings.removeNearestShotRow(distance);
             message = removed == null ? "No saved spots to delete"
@@ -226,6 +276,17 @@ public class TeleOp_ShotTable extends OpMode {
         double shotSpeed = Double.isNaN(lastBallSpeed) ? testSpeed : lastBallSpeed;
         awaitingAnswer = false;
         lastBallSpeed = Double.NaN;
+
+        if (testing) {
+            int side = shotSide >= 0 ? shotSide : lastKnownSide;
+            shotSide = -1;
+            int slot = result == 0 ? 0 : Math.abs(result) == 1 ? 1 : result < 0 ? 2 : 3;
+            if (side >= 0) score[side][slot]++;
+            message = String.format(Locale.US, "TEST side %s, %s in: %s at %.0f%s",
+                    side >= 0 ? String.valueOf(side + 1) : "?", speedText(distance), what, shotSpeed,
+                    Math.abs(result) == 2 ? "  (keeps missing here? right stick click -> LEARN, fix this distance)" : "");
+            return;
+        }
         if (Double.isNaN(spotDistance) && !Double.isNaN(distance)) spotDistance = distance;
 
         if (result == 0) { clean++; cleanInARow++; } else cleanInARow = 0;
@@ -278,6 +339,26 @@ public class TeleOp_ShotTable extends OpMode {
         resetSpot();
         spotDistance = distance;
         testSpeed = speed;
+        if (ok && ShotConfig.SHOT_TABLE.length >= SPOTS_TO_LEARN) {
+            testing = true;
+            resetSpot();
+            message = String.format(Locale.US, "SAVED %.1f in -> %.0f. All %d spots learned - TEST mode: "
+                    + "shoot from anywhere, then tip the Hive and test the other side.", distance, speed, SPOTS_TO_LEARN);
+        }
+    }
+
+    /** Next distance to learn: {@link #SPOTS_TO_LEARN} spread from closest to farthest, first with no spot near it. */
+    private static double nextSuggestedDistance() {
+        int n = Math.max(1, SPOTS_TO_LEARN);
+        double lo = ShotConfig.MIN_SHOT_DISTANCE_IN, hi = Math.max(lo, ShotConfig.MAX_SHOT_DISTANCE_IN);
+        double gap = n > 1 ? (hi - lo) / (n - 1) : 0;
+        for (int i = 0; i < n; i++) {
+            double d = lo + i * gap;
+            boolean covered = false;
+            for (double[] r : ShotConfig.SHOT_TABLE) if (Math.abs(r[0] - d) <= Math.max(3.0, gap / 2)) covered = true;
+            if (!covered) return d;
+        }
+        return Double.NaN;
     }
 
     private void resetSpot() {
@@ -289,6 +370,21 @@ public class TeleOp_ShotTable extends OpMode {
     }
 
     private void show(double distance) {
+        if (testing) {
+            telemetry.addLine("TEST BOTH SIDES (learned speeds only, right stick click = back to LEARN)");
+            for (int sd = 0; sd < 2; sd++) {
+                int[] k = score[sd];
+                int total = k[0] + k[1] + k[2] + k[3];
+                telemetry.addLine(String.format(Locale.US, "  Side %d%s: %d balls  in %d (%d clean, %d lip)  short %d  long %d",
+                        sd + 1, sd == lastKnownSide ? " (now)" : "", total, k[0] + k[1], k[0], k[1], k[2], k[3]));
+            }
+            telemetry.addLine("  Tip the Hive to test the other side - the turret follows the UP side by itself.");
+        } else {
+            double next = nextSuggestedDistance();
+            telemetry.addLine(String.format(Locale.US, "LEARN on ONE side: %d of %d spots saved%s",
+                    ShotConfig.SHOT_TABLE.length, SPOTS_TO_LEARN, Double.isNaN(next) ? ""
+                            : String.format(Locale.US, "  -> next: drive to about %.0f in", next)));
+        }
         if (awaitingAnswer) {
             telemetry.addLine(String.format(Locale.US, ">>> BALL FIRED at %.0f - WHAT DID IT DO? <<<", lastBallSpeed));
             telemetry.addLine("X in CLEAN | D-pad R hit BOTTOM lip | D-pad L hit TOP lip | D-pad Dn SHORT | D-pad Up LONG");
@@ -299,10 +395,12 @@ public class TeleOp_ShotTable extends OpMode {
         telemetry.addData("Distance", Double.isFinite(distance)
                 ? String.format(Locale.US, "%.1f in %s", distance, tracker.isCellUp() ? "(cell UP)" : "(cell DOWN - aim at the UP cell)")
                 : "our cell not in view");
-        telemetry.addLine(String.format(Locale.US, "This spot: clean %d (in a row %d of %d)  bottom lip %d  top lip %d  short %d  long %d",
-                clean, cleanInARow, CLEAN_TO_SAVE, bottomLip, topLip, shortMiss, longMiss));
-        telemetry.addLine(String.format(Locale.US, "Search: too low <= %s | too high >= %s",
-                speedText(tooLowMax), speedText(tooHighMin)));
+        if (!testing) {
+            telemetry.addLine(String.format(Locale.US, "This spot: clean %d (in a row %d of %d)  bottom lip %d  top lip %d  short %d  long %d",
+                    clean, cleanInARow, CLEAN_TO_SAVE, bottomLip, topLip, shortMiss, longMiss));
+            telemetry.addLine(String.format(Locale.US, "Search: too low <= %s | too high >= %s",
+                    speedText(tooLowMax), speedText(tooHighMin)));
+        }
         telemetry.addData("Flywheel", "%.0f of %.0f  %s", shooter.getLastSpeed(), shooter.getTargetLaunchPower(),
                 Shooter.isUntuned() ? "NOT TUNED (fires anyway)" : shooter.isReady() ? "READY" : "...");
         String waiting = shooter.feedWaitReason();

@@ -47,6 +47,10 @@ public final class TargetTracker {
     private int trackedCell = -1;
     private double aimErrorDeg = 0;
     private double aimForwardInches = Double.NaN, aimRightInches = Double.NaN;
+    /** Level unit direction out of the tracked CELL's opening toward the robot, camera (turret) frame {F, R}. */
+    private double outF = 1, outR = 0;
+    /** true = that direction was fitted through 2+ tags this frame; false = assumed square to the line of sight. */
+    private boolean outFromFit = false;
     private double distanceInches = Double.NaN, aimHeightInches = Double.NaN, clusterDistanceInches = Double.NaN;
     private double cameraTxDeg = Double.NaN, cameraTyDeg = Double.NaN;
     private double lastSeenSec = Double.NEGATIVE_INFINITY;
@@ -192,6 +196,7 @@ public final class TargetTracker {
         // fitted through the tags themselves.
         double losF = mean[0] - cam[0], losR = mean[1] - cam[1], len = Math.hypot(losF, losR);
         double lF = -losR / len, lR = losF / len;
+        outFromFit = false;
         if (n >= 2) {
             double fF = 0, fR = 0;
             for (Tag t : tags) {
@@ -202,8 +207,13 @@ public final class TargetTracker {
             if (fl > 1e-6 && (fF * lF + fR * lR) / fl > 0.5) {   // trust the fit unless it is far off
                 lF = fF / fl;
                 lR = fR / fl;
+                outFromFit = true;
             }
         }
+        // Level direction out of this CELL's opening toward the robot, square to the sticker.
+        outF = lR;
+        outR = -lF;
+        if (outF * (cam[0] - mean[0]) + outR * (cam[1] - mean[1]) < 0) { outF = -outF; outR = -outR; }
 
         // 4) Cluster centre: each tag minus its own known offset along the sticker, averaged. The Limelight's own
         // "target centre" is never used (it jumps when a tag flickers in or out); each tag votes for the centre.
@@ -232,14 +242,15 @@ public final class TargetTracker {
         double[] aim = centre.clone();
         if (cellUp) {
             // Level direction out of the HIVE toward the robot, square to the sticker.
-            double hF = lR, hR = -lF;
-            if (hF * (cam[0] - centre[0]) + hR * (cam[1] - centre[1]) < 0) { hF = -hF; hR = -hR; }
+            double hF = outF, hR = outR;
             double tilt = Math.toRadians(ShotConfig.HIVE_TILT_DEG);
             double c = Math.cos(tilt), s = Math.sin(tilt);
             // d: from the cluster out to the opening (out and up). a: up the opening, bottom lip to top (in and up).
             double out = ShotConfig.CLUSTER_TO_OPENING_IN - ShotConfig.AIM_DEPTH_IN;
             double up = ShotConfig.AIM_HEIGHT_FRACTION * ShotConfig.OPENING_HEIGHT_IN;
-            double alongH = out * c - up * s, alongU = out * s + up * c;
+            double alongU = out * s + up * c;
+            // Over the floor: the very front of the opening (its front lip), or part-way up the tilted opening.
+            double alongH = ShotConfig.AIM_AT_OPENING_FRONT ? out * c : out * c - up * s;
             aim[0] += alongH * hF;
             aim[1] += alongH * hR;
             aim[2] += alongU;
@@ -348,6 +359,13 @@ public final class TargetTracker {
 
     /** @return true if a distance is known (tags in view now, or seen within the hold time). */
     public boolean hasDistance() { return !Double.isNaN(distanceInches); }
+
+    /** Level unit direction out of the tracked CELL toward the robot, camera (turret) frame: forward part. */
+    public double getOutForward() { return outF; }
+    /** Same direction: right part. */
+    public double getOutRight() { return outR; }
+    /** true when that direction was fitted through 2+ tags this frame (good enough to place the other CELL). */
+    public boolean isOutFitted() { return visible && outFromFit; }
 
     public int getTagCount() { return tagCount; }
 
