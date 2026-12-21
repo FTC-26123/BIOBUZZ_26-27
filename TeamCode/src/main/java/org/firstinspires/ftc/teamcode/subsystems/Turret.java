@@ -145,7 +145,7 @@ public final class Turret {
     private int zeroTicks;
     private double targetDeg = Double.NaN, lastPower, lastErrorDeg = Double.NaN;
     private double lastPidTime = Double.NaN, lastTargetDeg = Double.NaN, lastTargetTime = Double.NaN, targetRate;
-    private double voltage = 12, lastVoltageRead = Double.NEGATIVE_INFINITY;
+    private double voltage = 12, measuredVoltage = Double.NaN, lastVoltageRead = Double.NEGATIVE_INFINITY;
     private String status = "Set the physical zero";
     // Manual
     private boolean manualActive;
@@ -313,7 +313,17 @@ public final class Turret {
         }
         if (autoTune != null) {
             if (autoTune.running()) {
-                applyPower(autoTune.update(getAngleDegrees(), getSpeedDegreesPerSecond(), now), true);
+                double battery = getBatteryVoltage();
+                if (!VOLTAGE_COMPENSATION || !TurretMath.batteryReadyForTune(battery)) {
+                    autoTune.abort("Voltage compensation requires a valid battery of at least 10.0 V");
+                    applyUnguarded(0);
+                    status = "Auto-tune stopped: battery";
+                    return true;
+                }
+                // Identify against delivered voltage-equivalent duty, not requested PWM.
+                double delivered = TurretMath.nominalPower(lastPower, battery);
+                applyPower(autoTune.update(getAngleDegrees(), getSpeedDegreesPerSecond(), now,
+                        delivered, MAX_POWER), true);
                 status = "Auto-tuning";
                 return true;
             }
@@ -387,6 +397,12 @@ public final class Turret {
         if (!homed || isFaulted()) return false;
         manualActive = false;
         TurretAutoTune tune = new TurretAutoTune();
+        if (!VOLTAGE_COMPENSATION || !TurretMath.batteryReadyForTune(getBatteryVoltage())) {
+            tune.abort("Enable Voltage comp and use a valid battery of at least 10.0 V");
+            finishedTune = tune;
+            applyUnguarded(0);
+            return false;
+        }
         boolean ok = tune.start(getAngleDegrees(), minDegrees(), maxDegrees(), nowSec());
         autoTune = ok ? tune : null;
         finishedTune = ok ? null : tune;
@@ -495,12 +511,17 @@ public final class Turret {
 
     /** Plain power with the limits enforced (no PID). For checking direction before tuning. */
     public void runPower(double power) {
+        runPower(power, false);
+    }
+
+    /** The tuning UI can use voltage-normalized manual power; normal raw-power callers are unchanged. */
+    public void runPower(double power, boolean normalizeTo12V) {
         if (tick()) return;
         manualActive = false;
         pid.reset();
         lastErrorDeg = Double.NaN;
         double p = Double.isFinite(power) ? Math.max(-RAW_MAX_POWER, Math.min(RAW_MAX_POWER, power)) : 0;
-        if (homed) applyPower(p, false);
+        if (homed) applyPower(p, normalizeTo12V);
         else applyUnguarded(p);   // not zeroed: the limits mean nothing yet
         targetDeg = Double.NaN;
         double angle = getAngleDegrees();
@@ -921,16 +942,38 @@ public final class Turret {
         applyUnguarded(p);
     }
 
+    /** Read at most 20 Hz. A missing/invalid measurement is visible to tuning and cannot masquerade as 12 V. */
+    public double getBatteryVoltage() {
+        double now = nowSec();
+        if (now - lastVoltageRead >= 0.05) {
+            lastVoltageRead = now;
+            measuredVoltage = Double.NaN;
+            try {
+                if (voltageSensor != null) {
+                    double v = voltageSensor.getVoltage();
+                    if (TurretMath.validBatteryVoltage(v)) {
+                        measuredVoltage = v;
+                        voltage = v;  // match control retains its last valid estimate if a reading fails
+                    }
+                }
+            } catch (RuntimeException ignored) {
+                // Auto-tune stops on the invalid reading; match control retains last valid compensation.
+            }
+        }
+        return measuredVoltage;
+    }
+
+    /** Live factor used for 12 V-normalized requests. */
+    public double getVoltageCompensationFactor() {
+        getBatteryVoltage();
+        return VOLTAGE_COMPENSATION ? 12.0 / voltage : 1.0;
+    }
+
     /** 12 V power -> power for the battery right now. */
     private double scaled(double power) {
         if (!VOLTAGE_COMPENSATION || voltageSensor == null) return power;
-        double now = nowSec();
-        if (now - lastVoltageRead > 0.25) {
-            double v = voltageSensor.getVoltage();
-            if (Double.isFinite(v) && v > 0) voltage = Math.max(9, Math.min(14, v));
-            lastVoltageRead = now;
-        }
-        return Math.max(-1, Math.min(1, power * 12.0 / voltage));
+        getBatteryVoltage();
+        return TurretMath.voltageCompensatedPower(power, voltage);
     }
 
     /** Last stop before the motor: a pressed limit switch (when used) blocks power in its direction. */

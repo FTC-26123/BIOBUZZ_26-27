@@ -97,8 +97,22 @@ public final class TurretAutoTune {
         return true;
     }
 
-    /** @return power for this loop. */
+    /** Cancel without publishing incomplete gains. The caller stops the motor. */
+    public void abort(String reason) { fail(reason); }
+
+    /** @return power for this loop (legacy ideal normalized-voltage simulation). */
     public double update(double angleDeg, double speedDegPerSec, double now) {
+        return update(angleDeg, speedDegPerSec, now, Double.NaN, 1.0);
+    }
+
+    /**
+     * @param deliveredNominal previous applied PWM multiplied by measured battery / 12;
+     *                         NaN only for the ideal-power simulation overload
+     * @param maxPidPower same normalized power ceiling as the match PID
+     * @return requested nominal 12 V power for this loop
+     */
+    public double update(double angleDeg, double speedDegPerSec, double now,
+                         double deliveredNominal, double maxPidPower) {
         double dt = Double.isFinite(lastNow) ? now - lastNow : 0;
         lastNow = now;
         if (!Double.isFinite(angleDeg)) return fail("Lost the turret angle");
@@ -118,11 +132,12 @@ public final class TurretAutoTune {
             stepFrom = angleDeg;
         }
         switch (phase) {
-            case BREAKAWAY: return breakaway(angleDeg, now);
-            case CHARACTERIZE: return characterize(angleDeg, now);
+            case BREAKAWAY: return breakaway(angleDeg, now, deliveredNominal);
+            case CHARACTERIZE: return characterize(angleDeg, now, deliveredNominal);
             case KP:
             case KD:
-            case VERIFY: return stepTest(angleDeg, speedDegPerSec, now, dt);
+            case VERIFY: return TurretMath.clamp(stepTest(angleDeg, speedDegPerSec, now, dt),
+                    -Math.abs(maxPidPower), Math.abs(maxPidPower));
             default: return 0;
         }
     }
@@ -136,15 +151,17 @@ public final class TurretAutoTune {
     private double pauseAngle = Double.NaN;
 
     // ------------------------------------------------------------------ 1. breakaway
-    private double breakaway(double angle, double now) {
+    private double breakaway(double angle, double now, double deliveredNominal) {
         double power = RAMP_PER_SEC * (now - phaseStart);
         if (power > MAX_BREAKAWAY) return fail("Turret did not move even at 0.6 power: check it turns freely");
         if (Math.abs(angle - rampStartAngle) < MOVED_DEG) return direction * power;
+        // The previous command caused this encoder motion. Use delivered motor voltage, when available.
+        double measured = Double.isFinite(deliveredNominal) ? Math.abs(deliveredNominal) : power;
         if (direction > 0) {
-            breakawayUp = power;
+            breakawayUp = measured;
             direction = -1;
         } else {
-            kStatic = (breakawayUp + power) / 2;
+            kStatic = (breakawayUp + measured) / 2;
             run = 0;
             direction = 1;
             phase = Phase.CHARACTERIZE;
@@ -161,7 +178,7 @@ public final class TurretAutoTune {
         return (run % 2 == 0 ? 1 : -1) * p;
     }
 
-    private double characterize(double angle, double now) {
+    private double characterize(double angle, double now, double deliveredNominal) {
         double power = runPower();
         double t = now - phaseStart;
         boolean steady = false;
@@ -178,8 +195,11 @@ public final class TurretAutoTune {
         }
         boolean outOfRoom = Math.abs(angle - runStartAngle) >= MAX_RUN_DEG;
         if (!steady && !outOfRoom && t < MAX_RUN_SEC) return power;
-        if (steady) {
-            double x = steadySpeed, y = Math.abs(power);
+        // Saturation or a travel guard can reduce the command. Discard materially clipped samples rather
+        // than attributing low speed to friction (which would corrupt kS/kV).
+        boolean delivered = !Double.isFinite(deliveredNominal) || Math.abs(deliveredNominal - power) <= 0.025;
+        if (steady && delivered) {
+            double x = steadySpeed, y = Double.isFinite(deliveredNominal) ? Math.abs(deliveredNominal) : Math.abs(power);
             sumX += x;
             sumY += y;
             sumXX += x * x;
