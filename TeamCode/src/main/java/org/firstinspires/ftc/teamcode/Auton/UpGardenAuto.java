@@ -61,6 +61,7 @@ public abstract class UpGardenAuto extends BioBuzzAutoBase {
                 }
                 if (shooting && updateVolley(now)) {
                     if (now + gardenRoundTripSeconds(p) + AutoConfig.HIVE_CHECK_SEC + AutoConfig.PARK_MARGIN_SEC
+                            + estimatedVolleySeconds(AutoConfig.BALLS)
                             >= AutoConfig.PARK_BY_SEC) {
                         beginPark(p, "No time for the garden: parking");
                     } else {
@@ -184,7 +185,7 @@ public abstract class UpGardenAuto extends BioBuzzAutoBase {
             return;
         }
         List<AutoField.Waypoint> trip = AutoField.upShotToDownShot();
-        double need = routeSeconds(p, trip) + AutoConfig.HIVE_CHECK_SEC + 3.0
+        double need = routeSeconds(p, trip) + AutoConfig.HIVE_CHECK_SEC + Math.max(3.0, estimatedVolleySeconds(AutoConfig.BALLS))
                 + parkSecondsFrom(AutoField.DOWN_RETURN_SHOT) + AutoConfig.PARK_MARGIN_SEC;
         if (now + need >= AutoConfig.PARK_BY_SEC) {
             beginPark(p, why + ", no time for the other cell: parking");

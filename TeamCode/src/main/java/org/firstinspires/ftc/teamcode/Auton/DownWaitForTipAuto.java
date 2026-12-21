@@ -49,8 +49,10 @@ public abstract class DownWaitForTipAuto extends BioBuzzAutoBase {
             case WAIT:
                 note(String.format(java.util.Locale.US, "parks at %.1f s if it never tips", parkAnywayAtSec()));
                 if (hive.confirmedUp(now) && (onMark || nearMark(p, AutoField.DOWN_SHOT)) && ballsLeft > 0) {
+                    int affordable = affordableBalls(now, p, ballsLeft);
+                    if (affordable == 0) { beginPark(p, "No time for another ball: parking"); break; }
                     spinUp();
-                    beginVolley(ballsLeft, AutoField.DOWN_SHOT, true);
+                    beginVolley(affordable, AutoField.DOWN_SHOT, true);
                     s = S.SHOOT;
                     say("Cell is UP: shooting");
                 }

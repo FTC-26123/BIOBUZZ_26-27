@@ -12,6 +12,8 @@ import com.qualcomm.robotcore.util.ElapsedTime;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 import org.firstinspires.ftc.teamcode.subsystems.AprilTagAlignment;
 import org.firstinspires.ftc.teamcode.subsystems.AutoShot;
+import org.firstinspires.ftc.teamcode.subsystems.ControlExperiments;
+import org.firstinspires.ftc.teamcode.subsystems.ControlLog;
 import org.firstinspires.ftc.teamcode.subsystems.Intake;
 import org.firstinspires.ftc.teamcode.subsystems.Limelight;
 import org.firstinspires.ftc.teamcode.subsystems.LimelightMount;
@@ -117,6 +119,10 @@ public abstract class BioBuzzAutoBase extends OpMode {
     private double offMarkSince = -1, turretOffSince = -1;
     private String volleyResult = "";
     private int totalShots = 0;
+    private final AutoTimeBudget budget = new AutoTimeBudget();
+    private final ControlLog controlLog = new ControlLog();
+    private double legExpectedSec;
+    private boolean interceptValid = true;
 
     // =====================================================================
     // OpMode
@@ -187,6 +193,8 @@ public abstract class BioBuzzAutoBase extends OpMode {
     @Override
     public void start() {
         clock.reset();
+        budget.reset();
+        controlLog.start((blue() ? "blue" : "red") + "-auto");
         started = true;
         autoShot.start();
         follower.setPose(pose(AutoField.start(side())));
@@ -233,6 +241,7 @@ public abstract class BioBuzzAutoBase extends OpMode {
         hive.update(frame, blue(), now);
         aimTurret(p, frame);
         odometrySpeed(p);
+        interceptValid = autoShot.applyIntercept(turret);
 
         // PARKING RULES come first, so nothing the plan does in this loop can delay them.
         if (mode == Mode.PLAN) {
@@ -248,8 +257,9 @@ public abstract class BioBuzzAutoBase extends OpMode {
             return;
         }
 
-        shooter.setFeedPermit(volleyPermit(now, p));   // after autoShot.update(), which opens the gate itself
+        shooter.setFeedPermit(interceptValid && volleyPermit(now, p));   // after autoShot.update(), which opens the gate itself
         shooter.update();
+        controlLog.sample(now, p, follower.velocity(), turret, shooter);
         report(now, p);
     }
 
@@ -265,6 +275,7 @@ public abstract class BioBuzzAutoBase extends OpMode {
             if (turret != null) turret.stop();
             autoShot.stop();
         }
+        controlLog.close();
         if (flagsSaved) {
             ShotConfig.AUTO_SHOT_ENABLED = savedAutoShot;
             ShotConfig.AUTO_SPEED_ENABLED = savedAutoSpeed;
@@ -365,6 +376,7 @@ public abstract class BioBuzzAutoBase extends OpMode {
                     : (late ? near(p, legEnd, 3.0, 10, 12) : near(p, legEnd, 2.0, 8, 15));
         }
         if (!arrived && !stuck) return false;
+        if (ControlExperiments.ADAPTIVE_AUTO_BUDGET && (arrived || stuck)) budget.observeRoute(legExpectedSec, now - legStarted);
         legRestarts = 0;
         if (last) {
             follower.hold(legEnd);
@@ -384,6 +396,9 @@ public abstract class BioBuzzAutoBase extends OpMode {
         legStart = p;
         legEnd = pose(leg);
         legStarted = clock.seconds();
+        List<AutoField.Waypoint> one = java.util.Collections.singletonList(leg);
+        double[] red = AutoField.toRed(blue(), p.x(), p.y(), p.heading());
+        legExpectedSec = AutoField.seconds(red[0], red[1], red[2], one);
         bestToGo = bestTurn = Double.POSITIVE_INFINITY;
         lastProgress = legStarted;
         if (leg.slow()) return;   // driveDone() holds a moving point
@@ -451,6 +466,8 @@ public abstract class BioBuzzAutoBase extends OpMode {
         int count = shooter.getShotCount();
         if (count != lastCount) {
             totalShots += count - lastCount;
+            if (ControlExperiments.ADAPTIVE_AUTO_BUDGET && lastCount > volleyStartCount)
+                budget.observeShotInterval((now - lastShotAt) / (count - lastCount));
             lastCount = count;
             lastShotAt = now;
             feedingSince = -1;
@@ -535,18 +552,33 @@ public abstract class BioBuzzAutoBase extends OpMode {
     /** Estimated seconds to park from p. */
     protected double parkSeconds(Pose p) {
         double[] r = AutoField.toRed(blue(), p.x(), p.y(), p.heading());
-        return AutoField.seconds(r[0], r[1], r[2], AutoField.park(side(), r[0], r[1], r[2]));
+        double baseline = AutoField.seconds(r[0], r[1], r[2], AutoField.park(side(), r[0], r[1], r[2]));
+        return ControlExperiments.ADAPTIVE_AUTO_BUDGET ? budget.routeSeconds(baseline) : baseline;
     }
 
     /** Estimated seconds to drive a route from p. */
     protected double routeSeconds(Pose p, List<AutoField.Waypoint> legs) {
         double[] r = AutoField.toRed(blue(), p.x(), p.y(), p.heading());
-        return AutoField.seconds(r[0], r[1], r[2], legs);
+        double baseline = AutoField.seconds(r[0], r[1], r[2], legs);
+        return ControlExperiments.ADAPTIVE_AUTO_BUDGET ? budget.routeSeconds(baseline) : baseline;
     }
 
     /** Estimated seconds to park from a Red-frame pose. */
     protected double parkSecondsFrom(double[] red) {
-        return AutoField.seconds(red[0], red[1], red[2], AutoField.park(side(), red[0], red[1], red[2]));
+        double baseline = AutoField.seconds(red[0], red[1], red[2], AutoField.park(side(), red[0], red[1], red[2]));
+        return ControlExperiments.ADAPTIVE_AUTO_BUDGET ? budget.routeSeconds(baseline) : baseline;
+    }
+
+    protected double estimatedVolleySeconds(int balls) {
+        return ControlExperiments.ADAPTIVE_AUTO_BUDGET
+                ? budget.volleySeconds(balls, Math.max(0.65, AutoConfig.BETWEEN_BALLS_SEC + 0.25)) : 0;
+    }
+
+    protected int affordableBalls(double now, Pose p, int requested) {
+        if (!ControlExperiments.ADAPTIVE_AUTO_BUDGET) return requested;
+        double each = estimatedVolleySeconds(1);
+        return budget.affordableBalls(now, Math.min(AutoConfig.PARK_BY_SEC, parkAnywayAtSec()),
+                parkSeconds(p) + AutoConfig.PARK_MARGIN_SEC + 0.4, requested, each);
     }
 
     // ---------------- turret and flywheel speed
@@ -572,6 +604,7 @@ public abstract class BioBuzzAutoBase extends OpMode {
      */
     private void aimTurret(Pose p, LLResult frame) {
         if (turret == null || aimCell < 0) return;
+        turret.setRemainingReleaseDelaySec(shooter.getRemainingReleaseDelaySec());
         double vx = follower.velocity().vx, vy = follower.velocity().vy;
         double[] c = aimCellField();
         double x = TurretTargeting.pivotX(p.x(), p.heading()), y = TurretTargeting.pivotY(p.y(), p.heading());
@@ -584,7 +617,10 @@ public abstract class BioBuzzAutoBase extends OpMode {
         double bearing = Math.atan2(aimY - y, aimX - x);
         int firstTag = (blue() ? ShotConfig.BLUE_FIRST_TAG : ShotConfig.RED_FIRST_TAG)
                 + aimCell * ShotConfig.TAGS_PER_BASKET;
-        turret.update(p, follower.velocity(), frame, blue(), true, bearing, turret.isStableCell(firstTag));
+        boolean trim = turret.isStableCell(firstTag);
+        if (ControlExperiments.BALLISTIC_INTERCEPT) {
+            turret.updateFieldTarget(p, follower.velocity(), frame, blue(), bearing, trim, c[0], c[1], aimHeight());
+        } else turret.update(p, follower.velocity(), frame, blue(), true, bearing, trim);
     }
 
     /** Turret on target; after TURRET_LOOSEN_AFTER_SEC off target, with TURRET_LOOSE_SCALE x the tolerance. */
@@ -623,18 +659,19 @@ public abstract class BioBuzzAutoBase extends OpMode {
         if (!table.available()) return;
         // Same shot model + shot table as TeleOp, at the odometry distance and the opening's height (last seen by
         // the camera, else worked out from the UP-cell tag height like TargetTracker does).
-        double aimHeight = lastAimHeightIn;
-        if (!Double.isFinite(aimHeight)) {
-            double tilt = Math.toRadians(ShotConfig.HIVE_TILT_DEG);
-            aimHeight = LimelightMount.BASKET_UP_TAG_HEIGHT_IN
-                    + (ShotConfig.CLUSTER_TO_OPENING_IN - ShotConfig.AIM_DEPTH_IN) * Math.sin(tilt)
-                    + ShotConfig.AIM_HEIGHT_FRACTION * ShotConfig.OPENING_HEIGHT_IN * Math.cos(tilt);
-        }
-        double speed = table.speedFor(odometryDistanceIn(p), aimHeight);
+        double speed = table.speedFor(odometryDistanceIn(p), aimHeight());
         if (!Double.isFinite(speed)) return;
         double step = Math.max(1, ShotConfig.AUTO_SPEED_STEP);
         speed = Math.round(speed / step) * step;
         if (Math.abs(speed - shooter.getAutoBaseSpeed()) >= step) shooter.setAutoTarget(speed);
+    }
+
+    private double aimHeight() {
+        if (Double.isFinite(lastAimHeightIn)) return lastAimHeightIn;
+        double tilt = Math.toRadians(ShotConfig.HIVE_TILT_DEG);
+        return LimelightMount.BASKET_UP_TAG_HEIGHT_IN
+                + (ShotConfig.CLUSTER_TO_OPENING_IN - ShotConfig.AIM_DEPTH_IN) * Math.sin(tilt)
+                + ShotConfig.AIM_HEIGHT_FRACTION * ShotConfig.OPENING_HEIGHT_IN * Math.cos(tilt);
     }
 
     // =====================================================================
