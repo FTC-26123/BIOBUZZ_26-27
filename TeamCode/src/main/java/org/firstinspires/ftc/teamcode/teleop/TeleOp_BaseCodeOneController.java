@@ -1,6 +1,9 @@
 package org.firstinspires.ftc.teamcode.teleop;
 
 import org.firstinspires.ftc.teamcode.subsystems.BulkReads;
+import org.firstinspires.ftc.teamcode.subsystems.ControlLog;
+import com.pedropathing.math.Pose;
+import com.pedropathing.math.Velocity;
 
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.hardware.Gamepad;
@@ -45,6 +48,7 @@ public abstract class TeleOp_BaseCodeOneController extends OpMode {
     public Leds leds = new Leds();
     /** Turret auto-aim (does nothing if no "turret" motor is configured). */
     public TurretAim turretAim = new TurretAim();
+    private final ControlLog controlLog = new ControlLog();
 
     /**
      * Initializes hardware mapping and subsystem dependencies.
@@ -88,6 +92,7 @@ public abstract class TeleOp_BaseCodeOneController extends OpMode {
         TeleOpRuntime.reset();
         autoShot.start();
         turretAim.start();
+        controlLog.start((blueAlliance() ? "blue" : "red") + "-teleop");
         lockedHiveCell = -1;
     }
 
@@ -110,9 +115,13 @@ public abstract class TeleOp_BaseCodeOneController extends OpMode {
         if (gamepad1.dpadUpWasPressed()) lockedHiveCell = -1;
         applyHiveSide();
         autoShot.update(aim);
-        turretAim.update(driveTrain.readPose(), driveTrain.readVelocity(), limelight.getLastResult(), blueAlliance(), 0,
+        Pose controlPose = driveTrain.readPose();
+        Velocity controlVelocity = driveTrain.readVelocity();
+        turretAim.setRemainingReleaseDelaySec(shooter.getRemainingReleaseDelaySec());
+        turretAim.update(controlPose, controlVelocity, limelight.getLastResult(), blueAlliance(), 0,
                 TeleOpRuntime.seconds());
-        if (!turretAim.feedAllowed()) shooter.setFeedPermit(false);
+        boolean interceptValid = turretAim.applyIntercept(autoShot);
+        if (!interceptValid || !turretAim.feedAllowed()) shooter.setFeedPermit(false);
         aprilTagAlignment.update();
         handleAutoRotation(aim);
         // handleAutoStrafe(gamepad1);
@@ -128,6 +137,8 @@ public abstract class TeleOp_BaseCodeOneController extends OpMode {
         // Gamepad 1 Shooter Flywheel Control
         handleManualShootingControl(gamepad1);
         shooter.update();
+        controlLog.sample(TeleOpRuntime.seconds(), controlPose, controlVelocity, turretAim.getTurret(), shooter);
+        if (!interceptValid) telemetry.addLine("Intercept unavailable: feed held");
         // LEDs: RED problem (turret fault / dead zone, jam), GREEN ready to shoot, YELLOW getting there.
         boolean ledProblem = intake.isJammed() || turretAim.problem();
         boolean ledReady = shooter.isRunning() && (Shooter.isUntuned() || shooter.isReady())
@@ -168,6 +179,9 @@ public abstract class TeleOp_BaseCodeOneController extends OpMode {
         driveTrain.stop();
         turretAim.stop();
         autoShot.stop();
+        shooter.stop();
+        intake.stop();
+        controlLog.close();
     }
 
 
