@@ -128,6 +128,17 @@ public final class Turret {
     private final TurretSafety safety = new TurretSafety();
     private final TurretSwitchLogic switches = new TurretSwitchLogic();
     private final TurretTargeting targeting = new TurretTargeting();
+    private BallisticIntercept.Solution intercept;
+    private double interceptHeight = Double.NaN;
+    private boolean interceptRequested;
+    private double remainingReleaseDelaySec = Double.NaN;
+    /** Set once per loop from Shooter; a standalone turret assumes the full configured delay. */
+    public void setRemainingReleaseDelaySec(double seconds) { remainingReleaseDelaySec = seconds; }
+    public BallisticIntercept.Solution getIntercept() { return intercept; }
+    public double getInterceptHeight() { return interceptHeight; }
+    public boolean isInterceptRequested() { return interceptRequested; }
+    public double getVisionConfidence() { return targeting.confidence(nowSec()); }
+    public boolean isVisionFresh() { return targeting.seesTarget(nowSec()); }
     private TurretAutoTune autoTune;
 
     private boolean homed, zeroFromSwitch, travelLimited, searchEnabled, cwWasPressed, ccwWasPressed;
@@ -415,6 +426,7 @@ public final class Turret {
      * Releasing the stick holds the last target.
      */
     public void manual(double stick) {
+        clearIntercept();
         if (tick()) return;
         if (!homed || !Double.isFinite(stick)) {
             stop();
@@ -527,6 +539,22 @@ public final class Turret {
 
     private void update(Pose pose, double vx, double vy, double omega, LLResult frame, boolean blue, boolean aim,
                         double fieldBearing, boolean visionTrim) {
+        update(pose, vx, vy, omega, frame, blue, aim, fieldBearing, visionTrim, Double.NaN, Double.NaN, Double.NaN);
+    }
+
+    /** Known field target for autonomous; the old bearing is retained as a legacy fallback. */
+    public void updateFieldTarget(Pose pose, Velocity velocity, LLResult frame, boolean blue,
+                                  double fieldBearing, boolean visionTrim, double targetX, double targetY, double targetHeight) {
+        update(pose, velocity == null ? Double.NaN : velocity.vx, velocity == null ? Double.NaN : velocity.vy,
+                velocity == null ? Double.NaN : velocity.omega, frame, blue, true, fieldBearing, visionTrim,
+                targetX, targetY, targetHeight);
+    }
+
+    private void clearIntercept() { intercept = null; interceptHeight = Double.NaN; interceptRequested = false; }
+
+    private void update(Pose pose, double vx, double vy, double omega, LLResult frame, boolean blue, boolean aim,
+                        double fieldBearing, boolean visionTrim, double fieldX, double fieldY, double fieldHeight) {
+        clearIntercept();
         if (tick()) return;
         double now = nowSec();
         if (!homed) {
@@ -556,6 +584,11 @@ public final class Turret {
         if (!aim) {
             stop();
             status = "Aim released";
+            return;
+        }
+        if (!ControlExperiments.ODOMETRY_FALLBACK && !visible && !Double.isFinite(fieldBearing)) {
+            stop();
+            status = "Vision-only experiment: waiting for fresh target";
             return;
         }
         if (!known && !Double.isFinite(fieldBearing)) {
@@ -588,7 +621,44 @@ public final class Turret {
         } else if (visible && visionTrim && known) {
             double residual = TurretMath.wrap(visionBearing - bearing);
             double trimLimit = Math.toRadians(2);
-            bearing += Math.max(-trimLimit, Math.min(trimLimit, residual * 0.35));
+            double trimWeight = ControlExperiments.WEIGHTED_VISION ? targeting.confidence(now) : 1;
+            bearing += Math.max(-trimLimit, Math.min(trimLimit, residual * 0.35 * trimWeight));
+        }
+        // Use the SAME solved bearing and equivalent distance for aiming and flywheel speed.
+        // Only request it with trusted position/height data. Old fixed-speed compensation remains the fallback.
+        if (ControlExperiments.BALLISTIC_INTERCEPT && MOVING_SHOT_LEAD && ShotConfig.USE_SHOT_MODEL
+                && ShotConfig.AUTO_SPEED_ENABLED) {
+            boolean fieldKnown = finite(fieldX, fieldY, fieldHeight);
+            double tx = fieldKnown ? fieldX : targeting.targetX();
+            double ty = fieldKnown ? fieldY : targeting.targetY();
+            double th = fieldKnown ? fieldHeight : targeting.targetHeight();
+            if (fieldKnown || (known && Double.isFinite(th))) {
+                interceptRequested = true;
+                // Latency + fitted feed transit; include the rotational velocity of an offset pivot.
+                double feedDelay = Double.isFinite(remainingReleaseDelaySec) ? remainingReleaseDelaySec
+                        : ControlExperiments.RELEASE_DELAY_SEC;
+                // Predict release geometry at the ball-exit instant, no earlier than the actuator lead.
+                // Chassis heading at the actuator lead (not release) is still the aiming reference.
+                double delay = Math.max(LEAD_SEC, ControlExperiments.clamp(feedDelay, 0, 0.35));
+                double releaseHeading = pose.heading() + omega * delay;
+                double rx = TurretTargeting.pivotX(pose.x() + vx * delay, releaseHeading);
+                double ry = TurretTargeting.pivotY(pose.y() + vy * delay, releaseHeading);
+                double offsetX = rx - (pose.x() + vx * delay);
+                double offsetY = ry - (pose.y() + vy * delay);
+                if (fieldKnown && known && visible && visionTrim
+                        && Math.hypot(targeting.targetX() - tx, targeting.targetY() - ty) <= 12) {
+                    // Keep the previously verified field map authoritative; vision can nudge it by at most 2 in.
+                    double ex = targeting.targetX() - tx, ey = targeting.targetY() - ty;
+                    double adjustment = Math.min(0.35, 2 / Math.max(1e-6, Math.hypot(ex, ey)));
+                    tx += ex * adjustment; ty += ey * adjustment;
+                }
+                intercept = BallisticIntercept.solve(tx - rx, ty - ry, vx - omega * offsetY, vy + omega * offsetX,
+                        th - ShotConfig.EXIT_HEIGHT_IN, ShotConfig.EXIT_FORWARD_IN, Math.toRadians(ShotConfig.LAUNCH_ANGLE_DEG));
+                if (intercept != null) {
+                    interceptHeight = th;
+                    bearing = intercept.bearingRad;
+                }
+            }
         }
         double direction = Math.toDegrees(bearing - heading);
         // Dead zone (limits add up to less than a full turn): it waits at the nearer limit, but is NOT aimed.
@@ -801,6 +871,7 @@ public final class Turret {
     /** Feeding gate: has a target, is on it (not in the dead zone), is settled, and nothing is wrong. */
     public boolean isAimed() {
         return homed && !isFaulted() && !isBusy() && !outOfReach && hasTarget() && Double.isFinite(targetDeg)
+                && (ControlExperiments.ODOMETRY_FALLBACK || isVisionFresh() || visionKnown)
                 && !travelLimited && Math.abs(targetDeg - getAngleDegrees()) <= AIM_FIRE_TOLERANCE_DEGREES
                 && Math.abs(getSpeedDegreesPerSecond() - targetRate) < 60;
     }
@@ -826,11 +897,12 @@ public final class Turret {
         gains.kD = kD;
         gains.kS = kS;
         gains.kStatic = kS_START;
-        gains.kV = kV;
+        gains.kV = ControlExperiments.TURRET_RATE_FEEDFORWARD ? kV : 0;
         gains.toleranceDeg = TOLERANCE_DEGREES;
         gains.iZoneDeg = I_ZONE_DEGREES;
         double angle = getAngleDegrees();
         double error = target - angle;
+        if (ControlExperiments.GAIN_SCHEDULING) gains.kP *= ControlExperiments.gainScale(error, ControlExperiments.NEAR_TARGET_KP_SCALE);
         lastErrorDeg = error;
         double power = pid.update(error, getSpeedDegreesPerSecond(), rateDeg, dt, gains);
         applyPower(Math.max(-MAX_POWER, Math.min(MAX_POWER, power)), true);
@@ -944,6 +1016,7 @@ public final class Turret {
     }
 
     public void stop() {
+        clearIntercept();
         switches.cancel();
         autoTune = null;
         applyUnguarded(0);

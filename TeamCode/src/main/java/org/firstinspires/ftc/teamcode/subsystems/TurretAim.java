@@ -77,6 +77,9 @@ public final class TurretAim {
             rawOmega = Math.atan2(Math.sin(pose.heading() - lastPose.heading()),
                     Math.cos(pose.heading() - lastPose.heading())) / dt;
         }
+        if (!Double.isFinite(rawVx) || !Double.isFinite(rawVy) || !Double.isFinite(rawOmega)) {
+            rawVx = rawVy = rawOmega = 0;
+        }
         double gain = dt > 0 && dt < 0.25 ? 1 - Math.exp(-dt / VELOCITY_FILTER_SEC) : 1;
         vx += gain * (rawVx - vx);
         vy += gain * (rawVy - vy);
@@ -105,9 +108,17 @@ public final class TurretAim {
     /** False only when "Fire only when aimed" is on, the turret has a target, and it is not on it yet. */
     public boolean feedAllowed() {
         // A faulted turret is off: never let it block shooting (the driver aims with the robot instead).
+        if (turret != null && !ControlExperiments.ODOMETRY_FALLBACK && Turret.FIRE_ONLY_WHEN_AIMED
+                && !turret.isVisionFresh()) return false;
         return turret == null || turret.isFaulted() || !Turret.FIRE_ONLY_WHEN_AIMED || !turret.hasTarget()
                 || turret.isAimed();
     }
+
+    public Turret getTurret() { return turret; }
+    public void setRemainingReleaseDelaySec(double seconds) {
+        if (turret != null) turret.setRemainingReleaseDelaySec(seconds);
+    }
+    public boolean applyIntercept(AutoShot autoShot) { return autoShot.applyIntercept(turret); }
 
     public void addTelemetry(Telemetry telemetry) {
         if (turret == null) {

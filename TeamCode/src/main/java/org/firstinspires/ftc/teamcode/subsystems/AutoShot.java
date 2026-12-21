@@ -162,6 +162,28 @@ public class AutoShot {
         shooter.setFeedPermit(permit);
     }
 
+    /**
+     * Called AFTER turret.update and BEFORE shooter.update. Return false when an experimental shot was
+     * requested but is infeasible or outside the measured envelope; the caller must close the feed gate.
+     */
+    public boolean applyIntercept(Turret turret) {
+        if (turret == null || !turret.isInterceptRequested()) return true;
+        if (speedLocked) return false; // cannot pair this new bearing with a different locked speed
+        BallisticIntercept.Solution sol = turret.getIntercept();
+        if (sol == null || !ShotConfig.AUTO_SPEED_ENABLED || Shooter.isUntuned()
+                || !Double.isFinite(Turret.kP) || Turret.kP <= 0 || turret.isFaulted()
+                || !table.inRange(sol.equivalentDistanceIn)
+                || sol.equivalentDistanceIn < ShotConfig.MIN_SHOT_DISTANCE_IN
+                || sol.equivalentDistanceIn > ShotConfig.MAX_SHOT_DISTANCE_IN) return false;
+        double raw = table.speedFor(sol.equivalentDistanceIn, turret.getInterceptHeight());
+        if (!Double.isFinite(raw) || raw <= 0 || raw > Shooter.MAX_TARGET_VELOCITY) return false;
+        double step = Math.max(1, ShotConfig.AUTO_SPEED_STEP);
+        double speed = Math.min(Shooter.MAX_TARGET_VELOCITY, Math.round(raw / step) * step);
+        if (speed <= 0 || !Double.isFinite(speed)) return false;
+        if (!shooter.isAutoTarget() || Math.abs(speed - shooter.getAutoBaseSpeed()) >= step) shooter.setAutoTarget(speed);
+        return true;
+    }
+
     /** @return true when the robot is pointed at the basket within the firing tolerance. */
     public boolean isAimed() {
         return cameraReady && tracker.isVisible()
