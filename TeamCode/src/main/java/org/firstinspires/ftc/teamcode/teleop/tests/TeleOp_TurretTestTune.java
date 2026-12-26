@@ -43,7 +43,7 @@ import org.firstinspires.ftc.teamcode.subsystems.Turret;
 @TeleOp(name = "Turret Test + Tune", group = "Setup")
 public final class TeleOp_TurretTestTune extends OpMode {
     private static final String[] TUNABLE = {
-            "kP", "kD", "kS", "kS start", "kV", "kI", "Max power", "Tolerance deg", "Stick deg per s", "Turret reversed",
+            "kP", "kD", "kS", "kS start", "kV", "kI", "Max power", "Voltage comp", "Tolerance deg", "Stick deg per s", "Turret reversed",
             "Left limit deg", "Right limit deg", "Slow zone deg", "Use limit switches", "Home at start",
             "Switch pressed = LOW", "Motor ticks per rev", "Motor gear teeth", "Turret gear teeth"
     };
@@ -138,7 +138,7 @@ public final class TeleOp_TurretTestTune extends OpMode {
             if (gamepad1.xWasPressed()) turret.nudgeDegrees(-90);
             double stick = -gamepad1.right_stick_x;   // stick right = clockwise = negative angle
             if (Turret.kP > 0) turret.manual(stick);
-            else turret.runPower(stick * Turret.RAW_MAX_POWER);
+            else turret.runPower(stick * Turret.RAW_MAX_POWER, true);
         }
         if (turret.takeAutoTuneSuccess()) {
             message = RobotSettings.save() ? "Auto-tune saved: " + turret.autoTuneText() : RobotSettings.problem();
@@ -267,6 +267,14 @@ public final class TeleOp_TurretTestTune extends OpMode {
         telemetry.addData("Limits", "LEFT %.0f deg | RIGHT %.0f deg | room left %.0f deg",
                 Turret.LEFT_LIMIT_DEG, Turret.RIGHT_LIMIT_DEG, turret.getRoomToLimitDegrees());
         telemetry.addData("Speed / power", "%.0f deg/s / %.2f", turret.getSpeedDegreesPerSecond(), turret.getPower());
+        double battery = turret.getBatteryVoltage();
+        telemetry.addData("Battery / compensation", Double.isFinite(battery)
+                ? String.format(java.util.Locale.US, "%.2f V / %.3fx (%s, 12 V reference)", battery,
+                        turret.getVoltageCompensationFactor(), Turret.VOLTAGE_COMPENSATION ? "ON" : "OFF")
+                : "Voltage sensor unavailable/invalid");
+        if (!Turret.VOLTAGE_COMPENSATION || !org.firstinspires.ftc.teamcode.subsystems.TurretMath.batteryReadyForTune(battery)) {
+            telemetry.addLine("Auto-tune requires Voltage comp ON and a valid battery >= 10.0 V.");
+        }
         telemetry.addData("Limit switches", turret.switchText());
         if (!turret.autoTuneText().isEmpty()) telemetry.addData("Auto-tune", turret.autoTuneText());
         if (turret.autoTuneText().startsWith("FAILED") && !turret.autoTuneLog().isEmpty()) {

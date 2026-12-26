@@ -38,7 +38,7 @@ public class Shooter {
     // ---------------------- Speed Presets & Limits (ticks/sec) ----------------------
     /** Preset speeds. Editable on the robot (Robot Settings OpMode), so the contents can change at run time. */
     public static final double[] LAUNCHING_POWERS = {1515, 1600, 1700, 1900};
-    private static final double MAX_TARGET_VELOCITY = 2400; // set to your motor's real limit
+    public static final double MAX_TARGET_VELOCITY = 2400; // set to your motor's real limit
     /** One press of a driver trim button changes the current preset by this much (ticks/sec). */
     public static double TRIM_STEP = 25;
     /**
@@ -185,6 +185,16 @@ public class Shooter {
     /** NONE = shooter is not driving the intake; HOLD = gate closed, waiting for flywheel speed. */
     private enum FeedStage { NONE, HOLD, FEED }
     private FeedStage feedStage = FeedStage.NONE;
+    private final FeedRecovery recovery = new FeedRecovery();
+    private final ElapsedTime recoveryClock = new ElapsedTime();
+    private double predictiveDuty;
+    public double getPredictiveDuty() { return predictiveDuty; }
+    /** Feeder-to-exit latency decreases while the first ball is in transit. */
+    public double getRemainingReleaseDelaySec() {
+        return recovery.remainingReleaseSec(feedStage == FeedStage.FEED
+                ? recoveryClock.seconds() : Double.NaN, ControlExperiments.RELEASE_DELAY_SEC);
+    }
+    public boolean isBoosting() { return boosting; }
     private boolean driverIntakeWasOn = false; // roller state to restore when feeding ends
     private double gateTarget = 0;             // target the gate was last judged against
 
@@ -548,6 +558,7 @@ public class Shooter {
     public void updateSpinupOnly() {
         if (intake != null) intake.stop();
         if (intake != null) intake.update();
+        recovery.clear();
         feedStage = FeedStage.NONE;   // the intake was just stopped; the next update() starts the sequence again
         velocity = getCurrentSpeed();
         if (isRunning()) {
@@ -621,6 +632,8 @@ public class Shooter {
     }
 
     private void resetPID() {
+        recovery.clear();
+        predictiveDuty = 0;
         integralSum = 0;
         pidTimer.reset();
         pidInitialized = false;
@@ -632,6 +645,7 @@ public class Shooter {
      * target change gives no kick.
      */
     private void updatePIDF() {
+        predictiveDuty = 0;
         double target = controlTarget();
         double measuredDt = pidTimer.seconds();
         pidTimer.reset();
@@ -693,6 +707,12 @@ public class Shooter {
             double acceleration = fresh ? 0 : (filteredVelocity - lastFilteredVelocity) / dt;
             double feedback = proportionalGain * error + integralGain * integralSum - derivativeGain * acceleration;
             duty += Math.max(-MAX_FEEDBACK_POWER, Math.min(MAX_FEEDBACK_POWER, feedback));
+            if (ControlExperiments.PREDICTIVE_RECOVERY && !isUntuned() && feedPermit && feedRequested
+                    && feedStage == FeedStage.FEED && !fresh) {
+                predictiveDuty = recovery.extraDuty(recoveryClock.seconds(), ControlExperiments.RECOVERY_CONTACT_SEC,
+                        ControlExperiments.RECOVERY_EXTRA_DUTY, target - velocity, RESUME_ABOVE_TARGET);
+                duty += predictiveDuty;
+            }
         }
         lastFilteredVelocity = filteredVelocity;
         applyPower(duty * (VOLTAGE_COMPENSATION ? REFERENCE_VOLTAGE / getBatteryVoltage() : 1));
@@ -831,11 +851,13 @@ public class Shooter {
     }
 
     private void closeGate() {
+        recovery.clear();
         feedStage = FeedStage.HOLD;
         intake.holdFeed();
     }
 
     private void openGate() {
+        recovery.open(recoveryClock.seconds());
         feedStage = FeedStage.FEED;
         intake.resumeWindmill();
         intake.start();
@@ -846,6 +868,7 @@ public class Shooter {
      * back to intaking (roller in, windmill gate, gentle transfer); otherwise everything stops.
      */
     private void releaseIntake() {
+        recovery.clear();
         if (intake != null && feedStage != FeedStage.NONE) {
             intake.stop();
             if (driverIntakeWasOn) intake.start();

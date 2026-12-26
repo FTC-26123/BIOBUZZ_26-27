@@ -128,13 +128,24 @@ public final class Turret {
     private final TurretSafety safety = new TurretSafety();
     private final TurretSwitchLogic switches = new TurretSwitchLogic();
     private final TurretTargeting targeting = new TurretTargeting();
+    private BallisticIntercept.Solution intercept;
+    private double interceptHeight = Double.NaN;
+    private boolean interceptRequested;
+    private double remainingReleaseDelaySec = Double.NaN;
+    /** Set once per loop from Shooter; a standalone turret assumes the full configured delay. */
+    public void setRemainingReleaseDelaySec(double seconds) { remainingReleaseDelaySec = seconds; }
+    public BallisticIntercept.Solution getIntercept() { return intercept; }
+    public double getInterceptHeight() { return interceptHeight; }
+    public boolean isInterceptRequested() { return interceptRequested; }
+    public double getVisionConfidence() { return targeting.confidence(nowSec()); }
+    public boolean isVisionFresh() { return targeting.seesTarget(nowSec()); }
     private TurretAutoTune autoTune;
 
     private boolean homed, zeroFromSwitch, travelLimited, searchEnabled, cwWasPressed, ccwWasPressed;
     private int zeroTicks;
     private double targetDeg = Double.NaN, lastPower, lastErrorDeg = Double.NaN;
     private double lastPidTime = Double.NaN, lastTargetDeg = Double.NaN, lastTargetTime = Double.NaN, targetRate;
-    private double voltage = 12, lastVoltageRead = Double.NEGATIVE_INFINITY;
+    private double voltage = 12, measuredVoltage = Double.NaN, lastVoltageRead = Double.NEGATIVE_INFINITY;
     private String status = "Set the physical zero";
     // Manual
     private boolean manualActive;
@@ -302,7 +313,17 @@ public final class Turret {
         }
         if (autoTune != null) {
             if (autoTune.running()) {
-                applyPower(autoTune.update(getAngleDegrees(), getSpeedDegreesPerSecond(), now), true);
+                double battery = getBatteryVoltage();
+                if (!VOLTAGE_COMPENSATION || !TurretMath.batteryReadyForTune(battery)) {
+                    autoTune.abort("Voltage compensation requires a valid battery of at least 10.0 V");
+                    applyUnguarded(0);
+                    status = "Auto-tune stopped: battery";
+                    return true;
+                }
+                // Identify against delivered voltage-equivalent duty, not requested PWM.
+                double delivered = TurretMath.nominalPower(lastPower, battery);
+                applyPower(autoTune.update(getAngleDegrees(), getSpeedDegreesPerSecond(), now,
+                        delivered, MAX_POWER), true);
                 status = "Auto-tuning";
                 return true;
             }
@@ -376,6 +397,12 @@ public final class Turret {
         if (!homed || isFaulted()) return false;
         manualActive = false;
         TurretAutoTune tune = new TurretAutoTune();
+        if (!VOLTAGE_COMPENSATION || !TurretMath.batteryReadyForTune(getBatteryVoltage())) {
+            tune.abort("Enable Voltage comp and use a valid battery of at least 10.0 V");
+            finishedTune = tune;
+            applyUnguarded(0);
+            return false;
+        }
         boolean ok = tune.start(getAngleDegrees(), minDegrees(), maxDegrees(), nowSec());
         autoTune = ok ? tune : null;
         finishedTune = ok ? null : tune;
@@ -415,6 +442,7 @@ public final class Turret {
      * Releasing the stick holds the last target.
      */
     public void manual(double stick) {
+        clearIntercept();
         if (tick()) return;
         if (!homed || !Double.isFinite(stick)) {
             stop();
@@ -483,12 +511,17 @@ public final class Turret {
 
     /** Plain power with the limits enforced (no PID). For checking direction before tuning. */
     public void runPower(double power) {
+        runPower(power, false);
+    }
+
+    /** The tuning UI can use voltage-normalized manual power; normal raw-power callers are unchanged. */
+    public void runPower(double power, boolean normalizeTo12V) {
         if (tick()) return;
         manualActive = false;
         pid.reset();
         lastErrorDeg = Double.NaN;
         double p = Double.isFinite(power) ? Math.max(-RAW_MAX_POWER, Math.min(RAW_MAX_POWER, power)) : 0;
-        if (homed) applyPower(p, false);
+        if (homed) applyPower(p, normalizeTo12V);
         else applyUnguarded(p);   // not zeroed: the limits mean nothing yet
         targetDeg = Double.NaN;
         double angle = getAngleDegrees();
@@ -527,6 +560,22 @@ public final class Turret {
 
     private void update(Pose pose, double vx, double vy, double omega, LLResult frame, boolean blue, boolean aim,
                         double fieldBearing, boolean visionTrim) {
+        update(pose, vx, vy, omega, frame, blue, aim, fieldBearing, visionTrim, Double.NaN, Double.NaN, Double.NaN);
+    }
+
+    /** Known field target for autonomous; the old bearing is retained as a legacy fallback. */
+    public void updateFieldTarget(Pose pose, Velocity velocity, LLResult frame, boolean blue,
+                                  double fieldBearing, boolean visionTrim, double targetX, double targetY, double targetHeight) {
+        update(pose, velocity == null ? Double.NaN : velocity.vx, velocity == null ? Double.NaN : velocity.vy,
+                velocity == null ? Double.NaN : velocity.omega, frame, blue, true, fieldBearing, visionTrim,
+                targetX, targetY, targetHeight);
+    }
+
+    private void clearIntercept() { intercept = null; interceptHeight = Double.NaN; interceptRequested = false; }
+
+    private void update(Pose pose, double vx, double vy, double omega, LLResult frame, boolean blue, boolean aim,
+                        double fieldBearing, boolean visionTrim, double fieldX, double fieldY, double fieldHeight) {
+        clearIntercept();
         if (tick()) return;
         double now = nowSec();
         if (!homed) {
@@ -556,6 +605,11 @@ public final class Turret {
         if (!aim) {
             stop();
             status = "Aim released";
+            return;
+        }
+        if (!ControlExperiments.ODOMETRY_FALLBACK && !visible && !Double.isFinite(fieldBearing)) {
+            stop();
+            status = "Vision-only experiment: waiting for fresh target";
             return;
         }
         if (!known && !Double.isFinite(fieldBearing)) {
@@ -588,7 +642,44 @@ public final class Turret {
         } else if (visible && visionTrim && known) {
             double residual = TurretMath.wrap(visionBearing - bearing);
             double trimLimit = Math.toRadians(2);
-            bearing += Math.max(-trimLimit, Math.min(trimLimit, residual * 0.35));
+            double trimWeight = ControlExperiments.WEIGHTED_VISION ? targeting.confidence(now) : 1;
+            bearing += Math.max(-trimLimit, Math.min(trimLimit, residual * 0.35 * trimWeight));
+        }
+        // Use the SAME solved bearing and equivalent distance for aiming and flywheel speed.
+        // Only request it with trusted position/height data. Old fixed-speed compensation remains the fallback.
+        if (ControlExperiments.BALLISTIC_INTERCEPT && MOVING_SHOT_LEAD && ShotConfig.USE_SHOT_MODEL
+                && ShotConfig.AUTO_SPEED_ENABLED) {
+            boolean fieldKnown = finite(fieldX, fieldY, fieldHeight);
+            double tx = fieldKnown ? fieldX : targeting.targetX();
+            double ty = fieldKnown ? fieldY : targeting.targetY();
+            double th = fieldKnown ? fieldHeight : targeting.targetHeight();
+            if (fieldKnown || (known && Double.isFinite(th))) {
+                interceptRequested = true;
+                // Latency + fitted feed transit; include the rotational velocity of an offset pivot.
+                double feedDelay = Double.isFinite(remainingReleaseDelaySec) ? remainingReleaseDelaySec
+                        : ControlExperiments.RELEASE_DELAY_SEC;
+                // Predict release geometry at the ball-exit instant, no earlier than the actuator lead.
+                // Chassis heading at the actuator lead (not release) is still the aiming reference.
+                double delay = Math.max(LEAD_SEC, ControlExperiments.clamp(feedDelay, 0, 0.35));
+                double releaseHeading = pose.heading() + omega * delay;
+                double rx = TurretTargeting.pivotX(pose.x() + vx * delay, releaseHeading);
+                double ry = TurretTargeting.pivotY(pose.y() + vy * delay, releaseHeading);
+                double offsetX = rx - (pose.x() + vx * delay);
+                double offsetY = ry - (pose.y() + vy * delay);
+                if (fieldKnown && known && visible && visionTrim
+                        && Math.hypot(targeting.targetX() - tx, targeting.targetY() - ty) <= 12) {
+                    // Keep the previously verified field map authoritative; vision can nudge it by at most 2 in.
+                    double ex = targeting.targetX() - tx, ey = targeting.targetY() - ty;
+                    double adjustment = Math.min(0.35, 2 / Math.max(1e-6, Math.hypot(ex, ey)));
+                    tx += ex * adjustment; ty += ey * adjustment;
+                }
+                intercept = BallisticIntercept.solve(tx - rx, ty - ry, vx - omega * offsetY, vy + omega * offsetX,
+                        th - ShotConfig.EXIT_HEIGHT_IN, ShotConfig.EXIT_FORWARD_IN, Math.toRadians(ShotConfig.LAUNCH_ANGLE_DEG));
+                if (intercept != null) {
+                    interceptHeight = th;
+                    bearing = intercept.bearingRad;
+                }
+            }
         }
         double direction = Math.toDegrees(bearing - heading);
         // Dead zone (limits add up to less than a full turn): it waits at the nearer limit, but is NOT aimed.
@@ -801,6 +892,7 @@ public final class Turret {
     /** Feeding gate: has a target, is on it (not in the dead zone), is settled, and nothing is wrong. */
     public boolean isAimed() {
         return homed && !isFaulted() && !isBusy() && !outOfReach && hasTarget() && Double.isFinite(targetDeg)
+                && (ControlExperiments.ODOMETRY_FALLBACK || isVisionFresh() || visionKnown)
                 && !travelLimited && Math.abs(targetDeg - getAngleDegrees()) <= AIM_FIRE_TOLERANCE_DEGREES
                 && Math.abs(getSpeedDegreesPerSecond() - targetRate) < 60;
     }
@@ -826,11 +918,12 @@ public final class Turret {
         gains.kD = kD;
         gains.kS = kS;
         gains.kStatic = kS_START;
-        gains.kV = kV;
+        gains.kV = ControlExperiments.TURRET_RATE_FEEDFORWARD ? kV : 0;
         gains.toleranceDeg = TOLERANCE_DEGREES;
         gains.iZoneDeg = I_ZONE_DEGREES;
         double angle = getAngleDegrees();
         double error = target - angle;
+        if (ControlExperiments.GAIN_SCHEDULING) gains.kP *= ControlExperiments.gainScale(error, ControlExperiments.NEAR_TARGET_KP_SCALE);
         lastErrorDeg = error;
         double power = pid.update(error, getSpeedDegreesPerSecond(), rateDeg, dt, gains);
         applyPower(Math.max(-MAX_POWER, Math.min(MAX_POWER, power)), true);
@@ -849,16 +942,38 @@ public final class Turret {
         applyUnguarded(p);
     }
 
+    /** Read at most 20 Hz. A missing/invalid measurement is visible to tuning and cannot masquerade as 12 V. */
+    public double getBatteryVoltage() {
+        double now = nowSec();
+        if (now - lastVoltageRead >= 0.05) {
+            lastVoltageRead = now;
+            measuredVoltage = Double.NaN;
+            try {
+                if (voltageSensor != null) {
+                    double v = voltageSensor.getVoltage();
+                    if (TurretMath.validBatteryVoltage(v)) {
+                        measuredVoltage = v;
+                        voltage = v;  // match control retains its last valid estimate if a reading fails
+                    }
+                }
+            } catch (RuntimeException ignored) {
+                // Auto-tune stops on the invalid reading; match control retains last valid compensation.
+            }
+        }
+        return measuredVoltage;
+    }
+
+    /** Live factor used for 12 V-normalized requests. */
+    public double getVoltageCompensationFactor() {
+        getBatteryVoltage();
+        return VOLTAGE_COMPENSATION ? 12.0 / voltage : 1.0;
+    }
+
     /** 12 V power -> power for the battery right now. */
     private double scaled(double power) {
         if (!VOLTAGE_COMPENSATION || voltageSensor == null) return power;
-        double now = nowSec();
-        if (now - lastVoltageRead > 0.25) {
-            double v = voltageSensor.getVoltage();
-            if (Double.isFinite(v) && v > 0) voltage = Math.max(9, Math.min(14, v));
-            lastVoltageRead = now;
-        }
-        return Math.max(-1, Math.min(1, power * 12.0 / voltage));
+        getBatteryVoltage();
+        return TurretMath.voltageCompensatedPower(power, voltage);
     }
 
     /** Last stop before the motor: a pressed limit switch (when used) blocks power in its direction. */
@@ -944,6 +1059,7 @@ public final class Turret {
     }
 
     public void stop() {
+        clearIntercept();
         switches.cancel();
         autoTune = null;
         applyUnguarded(0);

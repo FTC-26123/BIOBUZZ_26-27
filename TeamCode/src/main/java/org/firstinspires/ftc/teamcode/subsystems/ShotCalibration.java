@@ -23,7 +23,7 @@ public final class ShotCalibration {
         int valid = 0;
         for (double[] r : copy) {
             if (r != null && r.length >= 2 && r[0] > 0 && r[1] > 0
-                    && !Double.isNaN(r[0]) && !Double.isNaN(r[1])) copy[valid++] = r;
+                    && Double.isFinite(r[0]) && Double.isFinite(r[1])) copy[valid++] = r.clone();
         }
         rows = Arrays.copyOf(copy, valid);
         Arrays.sort(rows, (a, b) -> Double.compare(a[0], b[0]));
@@ -86,7 +86,6 @@ public final class ShotCalibration {
         if (Double.isNaN(distanceIn)) return Double.NaN;
         double model = ShotConfig.USE_SHOT_MODEL ? modelSpeed(distanceIn, aimHeightIn) : Double.NaN;
         if (Double.isNaN(model)) return measuredSpeedFor(distanceIn);
-        double[][] rows = ShotConfig.SHOT_TABLE;
         if (rows.length == 0) return model;
         // Correction = recorded - model at each row; interpolate it at this distance (ends held flat).
         double[] dist = new double[rows.length], corr = new double[rows.length];

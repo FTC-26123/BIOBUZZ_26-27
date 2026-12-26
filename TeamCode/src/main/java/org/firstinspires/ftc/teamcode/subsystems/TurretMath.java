@@ -14,6 +14,26 @@ public final class TurretMath {
     /** Once a way round is chosen, the other way must be this much shorter to switch (no flip-flop). */
     public static final double STICKY_RAD = Math.toRadians(30);
 
+    /** A healthy 12 V robot supply; reject missing, implausible or dangerously low readings for tuning. */
+    public static boolean validBatteryVoltage(double volts) {
+        return Double.isFinite(volts) && volts >= 9.0 && volts <= 14.5;
+    }
+
+    public static boolean batteryReadyForTune(double volts) {
+        return validBatteryVoltage(volts) && volts >= 10.0;
+    }
+
+    /** Nominal 12 V duty to physical PWM duty; clamp to the motor controller's feasible range. */
+    public static double voltageCompensatedPower(double nominal, double volts) {
+        if (!Double.isFinite(nominal) || !validBatteryVoltage(volts)) return 0;
+        return clamp(nominal * 12.0 / volts, -1, 1);
+    }
+
+    /** Convert delivered PWM duty back into equivalent 12 V duty for identification. */
+    public static double nominalPower(double duty, double volts) {
+        return Double.isFinite(duty) && validBatteryVoltage(volts) ? duty * volts / 12.0 : Double.NaN;
+    }
+
     public static double wrap(double angle) {
         return Math.atan2(Math.sin(angle), Math.cos(angle));
     }

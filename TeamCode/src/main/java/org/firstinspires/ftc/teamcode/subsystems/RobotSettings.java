@@ -333,6 +333,34 @@ public final class RobotSettings {
         num(g, "Ticks per in/s", 0.1, 0.1, 50, "Scale: flywheel ticks/sec per ball in/s (set by G2 RS in builder)",
                 () -> ShotConfig.TICKS_PER_IN_PER_SEC, v -> ShotConfig.TICKS_PER_IN_PER_SEC = v);
 
+        g = "Control experiments";
+        bool(g, "Ballistic intercept", "Experimental: jointly solve aim and flywheel speed; calibrate first",
+                () -> ControlExperiments.BALLISTIC_INTERCEPT, v -> ControlExperiments.BALLISTIC_INTERCEPT = v);
+        bool(g, "Weighted vision", "Confidence-weight AprilTag corrections (tag count, agreement, age, motion)",
+                () -> ControlExperiments.WEIGHTED_VISION, v -> ControlExperiments.WEIGHTED_VISION = v);
+        bool(g, "Predictive recovery", "Experimental timed bounded feedforward when feeder opens",
+                () -> ControlExperiments.PREDICTIVE_RECOVERY, v -> ControlExperiments.PREDICTIVE_RECOVERY = v);
+        bool(g, "Gain scheduling", "Experimental smooth P gain reduction near target",
+                () -> ControlExperiments.GAIN_SCHEDULING, v -> ControlExperiments.GAIN_SCHEDULING = v);
+        bool(g, "Adaptive auto budget", "Conservative observed timing updates; retain parking deadline",
+                () -> ControlExperiments.ADAPTIVE_AUTO_BUDGET, v -> ControlExperiments.ADAPTIVE_AUTO_BUDGET = v);
+        bool(g, "CSV log", "Record at 20 Hz in RAM, save after stop to FIRST/control-logs",
+                () -> ControlExperiments.CSV_LOG, v -> ControlExperiments.CSV_LOG = v);
+        bool(g, "Camera latency compensation", "ON for matches; OFF for controlled ablation trials",
+                () -> ControlExperiments.COMPENSATE_CAMERA_LATENCY, v -> ControlExperiments.COMPENSATE_CAMERA_LATENCY = v);
+        bool(g, "Odometry fallback", "ON for matches; OFF tests fresh-vision-only tracking in TeleOp",
+                () -> ControlExperiments.ODOMETRY_FALLBACK, v -> ControlExperiments.ODOMETRY_FALLBACK = v);
+        bool(g, "Turret rate feedforward", "ON for matches; OFF tests tracking without kV target-rate feedforward",
+                () -> ControlExperiments.TURRET_RATE_FEEDFORWARD, v -> ControlExperiments.TURRET_RATE_FEEDFORWARD = v);
+        num(g, "Release delay s", 0.01, 0, 0.35, "Measure feeder-to-release delay",
+                () -> ControlExperiments.RELEASE_DELAY_SEC, v -> ControlExperiments.RELEASE_DELAY_SEC = v);
+        num(g, "Contact delay s", 0.01, 0.04, 0.30, "Measure feeder-to-wheel load delay",
+                () -> ControlExperiments.RECOVERY_CONTACT_SEC, v -> ControlExperiments.RECOVERY_CONTACT_SEC = v);
+        num(g, "Extra recovery duty", 0.01, 0, 0.15, "Max temporary extra feedforward power",
+                () -> ControlExperiments.RECOVERY_EXTRA_DUTY, v -> ControlExperiments.RECOVERY_EXTRA_DUTY = v);
+        num(g, "Near target P scale", 0.05, 0.5, 1, "Multiplier near target; smoothly becomes 1 farther away",
+                () -> ControlExperiments.NEAR_TARGET_KP_SCALE, v -> ControlExperiments.NEAR_TARGET_KP_SCALE = v);
+
         // ---------------- Position hold ----------------
         g = "Position hold";
         num(g, "Stiffness", 0.25, 0, 20, "How hard the robot resists pushes. Lower if it shakes",

@@ -36,6 +36,7 @@ public final class TurretChecks {
         noFalseFaults();
         switchHomingAndCalibration();
         autoTune();
+        voltageCompensatedTune();
         System.out.println("PASS " + checks + " turret checks");
     }
 
@@ -247,6 +248,43 @@ public final class TurretChecks {
         }
         check(!logic.busy() && t < 13, "a broken switch stops homing: " + logic.message());
         System.out.printf("  broken switch: homing gave up after %.1f s (%s)%n", t, logic.message());
+    }
+
+    private static void voltageCompensatedTune() {
+        for (double volts : new double[] {10.0, 11.0, 12.0, 13.0, 14.5}) {
+            check(TurretMath.batteryReadyForTune(volts), "valid tuning voltage " + volts);
+            for (double p : new double[] {-0.5, -0.2, 0, 0.2, 0.5}) {
+                double duty = TurretMath.voltageCompensatedPower(p, volts);
+                check(Math.abs(TurretMath.nominalPower(duty, volts) - p) < 1e-9,
+                        "same delivered voltage at " + volts);
+            }
+        }
+        check(TurretMath.voltageCompensatedPower(1, 10) == 1, "low battery saturation bounded");
+        check(TurretMath.voltageCompensatedPower(0.5, Double.NaN) == 0, "invalid voltage cannot command power");
+        check(!TurretMath.batteryReadyForTune(9.9), "low battery rejects tune");
+        check(!TurretMath.batteryReadyForTune(Double.NaN), "invalid voltage rejects tune");
+        check(!TurretMath.batteryReadyForTune(15), "implausible voltage rejects tune");
+        for (double startV : new double[] {13.6, 12.0, 10.8}) {
+            TurretAutoTune tune = new TurretAutoTune();
+            TurretSim sim = new TurretSim();
+            check(tune.start(0, -270, 270, 0), "voltage-aware tune starts");
+            double duty = 0;
+            for (int i = 0; i < 12000 && tune.running(); i++) {
+                double t = i * 0.02;
+                double volts = Math.max(10.0, startV - 0.005 * t - 0.15 * Math.abs(duty));
+                double p = tune.update(sim.angle, sim.speed, t, TurretMath.nominalPower(duty, volts), 0.4);
+                duty = TurretMath.guardPower(TurretMath.voltageCompensatedPower(p, volts),
+                        sim.angle, sim.speed, -270, 270, 20, 0.4);
+                sim.step(TurretMath.nominalPower(duty, volts), 0.02);
+            }
+            check(tune.phase() == TurretAutoTune.Phase.DONE, "voltage-aware tune finishes: " + tune.message());
+            check(Math.abs(tune.kS - 0.06) < 0.018, "voltage-aware kS close");
+            check(Math.abs(tune.kV - 1 / 400.0) / (1 / 400.0) < 0.12, "voltage-aware kV close");
+        }
+        TurretAutoTune aborted = new TurretAutoTune();
+        aborted.start(0, -270, 270, 0);
+        aborted.abort("battery below threshold");
+        check(aborted.phase() == TurretAutoTune.Phase.FAILED && !aborted.running(), "fault cannot publish tuned gains");
     }
 
     private static void autoTune() {

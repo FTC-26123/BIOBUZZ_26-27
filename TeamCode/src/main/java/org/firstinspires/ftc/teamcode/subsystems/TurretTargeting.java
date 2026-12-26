@@ -72,6 +72,8 @@ public final class TurretTargeting {
     /** Placed from the other cell's sighting (not seen itself yet): a direct sighting replaces it. */
     private final boolean[] cellDerived = new boolean[2];
     private final int[] cellFrames = new int[2];
+    private final double[] cellWeight = new double[2], cellHeight = {Double.NaN, Double.NaN};
+    private double lastConfidence;
     private final double[] cellSeenAt = {Double.NEGATIVE_INFINITY, Double.NEGATIVE_INFINITY};
     /** Index (0 / 1) of the cell that is UP, from the last sighting; -1 = not known yet. */
     private int upCell = -1;
@@ -101,6 +103,9 @@ public final class TurretTargeting {
         for (int c = 0; c < 2; c++) {
             cellKnown[c] = cellDerived[c] = false;
             cellFrames[c] = 0;
+            cellWeight[c] = 0;
+            cellHeight[c] = Double.NaN;
+            lastConfidence = 0;
             cellSeenAt[c] = Double.NEGATIVE_INFINITY;
         }
         upCell = -1;
@@ -150,7 +155,7 @@ public final class TurretTargeting {
                 || age > maxFrameAgeSec()) {
             return;
         }
-        Sample sample = captureSample(now - age);
+        Sample sample = ControlExperiments.COMPENSATE_CAMERA_LATENCY ? captureSample(now - age) : history.peekLast();
         if (sample == null) return;
         lastFrame = stamp;
         tracker.update(frame, blue, now, LimelightMount.FORWARD_METERS, LimelightMount.RIGHT_METERS);
@@ -178,21 +183,36 @@ public final class TurretTargeting {
         double seenY = y + forward * Math.sin(cameraHeading) - right * Math.cos(cameraHeading);
         if (!Double.isFinite(seenX) || !Double.isFinite(seenY) || sample.time <= cellSeenAt[seen]) return;
 
+        // Confidence uses tag geometry, capture age and motion between pose samples.
+        Sample newest = history.peekLast();
+        double angularRate = newest != null && newest.time > sample.time + 1e-3
+                ? TurretMath.wrap(newest.heading + newest.angle - sample.heading - sample.angle)
+                    / (newest.time - sample.time) : 0;
+        double quality = ControlExperiments.WEIGHTED_VISION
+                ? ControlExperiments.visionWeight(tracker.getTagCount(), tracker.getCentreSpreadInches(), age, angularRate) : 1;
+        if (quality <= 0) return;
+        double measuredHeight = tracker.getAimHeightInches();
         // Store / correct this cell's front: first sighting sets it, the next frames are averaged, then slow nudges.
         boolean first = !cellKnown[seen] || cellDerived[seen];
         if (first) {
             cellX[seen] = seenX;
             cellY[seen] = seenY;
             cellFrames[seen] = 1;
+            cellWeight[seen] = quality;
+            cellHeight[seen] = measuredHeight;
         } else {
             if (Math.hypot(seenX - cellX[seen], seenY - cellY[seen]) > maxTargetStepIn()) return;   // bad read
             cellFrames[seen]++;
             double dt = sample.time - cellSeenAt[seen];
-            double gain = cellFrames[seen] <= AVERAGE_FRAMES ? 1.0 / cellFrames[seen]
-                    : 1 - Math.exp(-Math.max(0, dt) / Math.max(1e-3, CORRECTION_FILTER_SEC));
+            cellWeight[seen] += quality;
+            double gain = cellFrames[seen] <= AVERAGE_FRAMES ? quality / cellWeight[seen]
+                    : 1 - Math.exp(-quality * Math.max(0, dt) / Math.max(1e-3, CORRECTION_FILTER_SEC));
             cellX[seen] += gain * (seenX - cellX[seen]);
             cellY[seen] += gain * (seenY - cellY[seen]);
+            if (Double.isFinite(measuredHeight)) cellHeight[seen] = Double.isFinite(cellHeight[seen])
+                    ? cellHeight[seen] + gain * (measuredHeight - cellHeight[seen]) : measuredHeight;
         }
+        lastConfidence = quality;
         cellKnown[seen] = true;
         cellDerived[seen] = false;
         cellSeenAt[seen] = sample.time;
@@ -212,6 +232,7 @@ public final class TurretTargeting {
                 if (!cellKnown[other]) { cellX[other] = ox; cellY[other] = oy; }
                 cellKnown[other] = true;
                 cellDerived[other] = true;
+                if (Double.isFinite(cellHeight[seen])) cellHeight[other] = cellHeight[seen];
             }
         }
 
@@ -297,6 +318,13 @@ public final class TurretTargeting {
     public double targetY() { return targetY; }
 
     public int targetCell() { return targetCell; }
+    public double targetHeight() {
+        int c = wantedCell();
+        return c >= 0 && cellKnown[c] ? cellHeight[c] : Double.NaN;
+    }
+    public double confidence(double now) {
+        return hasTarget() ? lastConfidence * Math.exp(-Math.max(0, now - lastObservation) / 0.5) : 0;
+    }
 
     /** The camera saw the (stable) cell within the last {@link #maxTargetAgeSec()}. */
     public boolean seesTarget(double now) {
